@@ -48,6 +48,21 @@ public static class DbInitializer
             await context.SaveChangesAsync();
         }
 
+        if (!await context.Articles.AnyAsync())
+        {
+            context.Articles.AddRange(
+                new Article { Code = "ст. 204-1", Description = "Незаконне перетинання державного кордону", IsActive = true },
+                new Article { Code = "ст. 204-2", Description = "Порушення порядку в'їзду на тимчасово окуповану територію", IsActive = true },
+                new Article { Code = "ст. 332", Description = "Незаконне переправлення осіб через державний кордон", IsActive = true },
+                new Article { Code = "ст. 358", Description = "Підроблення документів", IsActive = true },
+                new Article { Code = "ст. 357", Description = "Викрадення, привласнення, вимагання документів", IsActive = true },
+                new Article { Code = "ст. 305", Description = "Контрабанда наркотичних засобів", IsActive = true },
+                new Article { Code = "ст. 201", Description = "Контрабанда", IsActive = true },
+                new Article { Code = "ст. 185", Description = "Крадіжка", IsActive = true }
+            );
+            await context.SaveChangesAsync();
+        }
+
         if (!await context.Users.AnyAsync())
         {
             var adminUser = new User

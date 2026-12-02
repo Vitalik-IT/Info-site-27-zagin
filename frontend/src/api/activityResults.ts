@@ -1,0 +1,125 @@
+import apiClient from './client';
+
+export interface ActivityResultListItem {
+  id: number;
+  inspectorId: number;
+  inspectorFullName: string;
+  subdivisionId: number;
+  subdivisionName: string;
+  periodStart: string;
+  periodEnd: string;
+  receivedInfoCount: number;
+  verifiedInfoCount: number;
+  realizedInfoCount: number;
+  totalDetentions: number;
+  updatedAt: string;
+}
+
+export interface DetentionResultItem {
+  id: number;
+  articleId: number;
+  articleCode: string;
+  articleDescription: string;
+  count: number;
+}
+
+export interface ActivityResultDetail extends ActivityResultListItem {
+  nonRealizationReasons?: string;
+  otherWork?: string;
+  preventiveWork?: string;
+  createdAt: string;
+  detentionResults: DetentionResultItem[];
+}
+
+export interface ActivityResultCreateData {
+  inspectorId: number;
+  subdivisionId: number;
+  periodStart: string;
+  periodEnd: string;
+  receivedInfoCount: number;
+  verifiedInfoCount: number;
+  realizedInfoCount: number;
+  nonRealizationReasons?: string;
+  otherWork?: string;
+  preventiveWork?: string;
+  detentionResults: { articleId: number; count: number }[];
+}
+
+export interface ArticleItem {
+  id: number;
+  code: string;
+  description: string;
+  isActive: boolean;
+}
+
+export const activityResultsApi = {
+  getAll: async (params?: {
+    subdivisionId?: number;
+    inspectorId?: number;
+    from?: string;
+    to?: string;
+  }): Promise<ActivityResultListItem[]> => {
+    const response = await apiClient.get<ActivityResultListItem[]>('/activityresults', { params });
+    return response.data;
+  },
+
+  getById: async (id: number): Promise<ActivityResultDetail> => {
+    const response = await apiClient.get<ActivityResultDetail>(`/activityresults/${id}`);
+    return response.data;
+  },
+
+  create: async (data: ActivityResultCreateData): Promise<{ id: number }> => {
+    const response = await apiClient.post<{ id: number }>('/activityresults', data);
+    return response.data;
+  },
+
+  update: async (id: number, data: ActivityResultCreateData): Promise<void> => {
+    await apiClient.put(`/activityresults/${id}`, data);
+  },
+
+  delete: async (id: number): Promise<void> => {
+    await apiClient.delete(`/activityresults/${id}`);
+  },
+};
+
+export const articlesApi = {
+  getAll: async (): Promise<ArticleItem[]> => {
+    const response = await apiClient.get<ArticleItem[]>('/articles');
+    return response.data;
+  },
+
+  create: async (data: { code: string; description: string }): Promise<{ id: number }> => {
+    const response = await apiClient.post<{ id: number }>('/articles', data);
+    return response.data;
+  },
+
+  update: async (id: number, data: { code: string; description: string }): Promise<void> => {
+    await apiClient.put(`/articles/${id}`, data);
+  },
+
+  toggle: async (id: number): Promise<void> => {
+    await apiClient.put(`/articles/${id}/toggle`);
+  },
+};
+
+export const reportsApi = {
+  bySubdivision: async (from: string, to: string) => {
+    const response = await apiClient.get('/reports/by-subdivision', { params: { from, to } });
+    return response.data;
+  },
+
+  byInspector: async (subdivisionId: number, from: string, to: string) => {
+    const response = await apiClient.get('/reports/by-inspector', { params: { subdivisionId, from, to } });
+    return response.data;
+  },
+
+  detentionsByArticle: async (from: string, to: string) => {
+    const response = await apiClient.get('/reports/detentions-by-article', { params: { from, to } });
+    return response.data;
+  },
+
+  staffingSummary: async () => {
+    const response = await apiClient.get('/reports/staffing-summary');
+    return response.data;
+  },
+};
