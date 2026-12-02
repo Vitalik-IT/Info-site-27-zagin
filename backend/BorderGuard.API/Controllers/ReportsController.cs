@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BorderGuard.API.Controllers;
 
+[Authorize(Policy = "ChiefOrAdmin")]
 [ApiController]
 [Route("api/[controller]")]
 public class ReportsController : ControllerBase

@@ -1,10 +1,10 @@
 export interface User {
   id: number;
   login: string;
+  role: string;
   roleId: number;
-  role: Role;
   subdivisionId?: number;
-  isActive: boolean;
+  subdivisionName?: string;
 }
 
 export interface Role {

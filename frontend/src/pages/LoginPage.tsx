@@ -1,13 +1,23 @@
 import { useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../store/authStore';
 
 export default function LoginPage() {
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
+  const { login: doLogin, isLoading, error, isAuthenticated } = useAuthStore();
+  const navigate = useNavigate();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  if (isAuthenticated) {
+    return <Navigate to="/" replace />;
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // TODO: Implement in Step 2
-    console.log('Login:', login, password);
+    const success = await doLogin(login, password);
+    if (success) {
+      navigate('/');
+    }
   };
 
   return (
@@ -20,6 +30,12 @@ export default function LoginPage() {
           Вхід в систему
         </p>
 
+        {error && (
+          <div className="mb-4 p-3 bg-accent-red/10 border border-accent-red/30 rounded-lg text-accent-red text-sm text-center">
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm text-text-secondary mb-1">Логін</label>
@@ -29,6 +45,7 @@ export default function LoginPage() {
               onChange={(e) => setLogin(e.target.value)}
               className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary focus:border-accent-green focus:outline-none transition-colors"
               placeholder="Введіть логін"
+              required
             />
           </div>
           <div>
@@ -39,13 +56,15 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary focus:border-accent-green focus:outline-none transition-colors"
               placeholder="Введіть пароль"
+              required
             />
           </div>
           <button
             type="submit"
-            className="w-full py-2 bg-accent-green text-bg-primary font-semibold rounded-lg hover:bg-accent-green/90 transition-colors"
+            disabled={isLoading}
+            className="w-full py-2 bg-accent-green text-bg-primary font-semibold rounded-lg hover:bg-accent-green/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Увійти
+            {isLoading ? 'Вхід...' : 'Увійти'}
           </button>
         </form>
       </div>
