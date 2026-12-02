@@ -1,3 +1,5 @@
+using BorderGuard.Core.DTOs;
+using BorderGuard.Core.Entities;
 using BorderGuard.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -28,7 +30,119 @@ public class InspectorsController : ControllerBase
         if (subdivisionId.HasValue)
             query = query.Where(i => i.SubdivisionId == subdivisionId.Value);
 
-        var inspectors = await query.ToListAsync();
+        var inspectors = await query
+            .OrderBy(i => i.Position.SortOrder)
+            .Select(i => new InspectorListDto
+            {
+                Id = i.Id,
+                SubdivisionId = i.SubdivisionId,
+                SubdivisionName = i.Subdivision.Name,
+                PositionId = i.PositionId,
+                PositionTitle = i.Position.Title,
+                MilitaryRank = i.MilitaryRank,
+                LastName = i.LastName,
+                FirstName = i.FirstName,
+                Patronymic = i.Patronymic,
+                AppointmentDate = i.AppointmentDate,
+                IsVacant = i.IsVacant
+            })
+            .ToListAsync();
+
         return Ok(inspectors);
+    }
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetById(int id)
+    {
+        var inspector = await _context.Inspectors
+            .Include(i => i.Position)
+            .Include(i => i.Subdivision)
+            .Include(i => i.DriverLicenses)
+            .Where(i => i.Id == id)
+            .Select(i => new InspectorDetailDto
+            {
+                Id = i.Id,
+                SubdivisionId = i.SubdivisionId,
+                SubdivisionName = i.Subdivision.Name,
+                PositionId = i.PositionId,
+                PositionTitle = i.Position.Title,
+                MilitaryRank = i.MilitaryRank,
+                LastName = i.LastName,
+                FirstName = i.FirstName,
+                Patronymic = i.Patronymic,
+                AppointmentDate = i.AppointmentDate,
+                IsVacant = i.IsVacant,
+                UserId = i.UserId,
+                DriverLicenses = i.DriverLicenses.Select(d => new DriverLicenseDto
+                {
+                    Id = d.Id,
+                    Category = d.Category,
+                    ObtainedDate = d.ObtainedDate,
+                    Status = d.Status,
+                    TrainingUntil = d.TrainingUntil
+                }).ToList()
+            })
+            .FirstOrDefaultAsync();
+
+        if (inspector == null)
+            return NotFound();
+
+        return Ok(inspector);
+    }
+
+    [Authorize(Policy = "ChiefOrAdmin")]
+    [HttpPost]
+    public async Task<IActionResult> Create([FromBody] InspectorCreateDto dto)
+    {
+        var inspector = new Inspector
+        {
+            SubdivisionId = dto.SubdivisionId,
+            PositionId = dto.PositionId,
+            MilitaryRank = dto.MilitaryRank,
+            LastName = dto.LastName,
+            FirstName = dto.FirstName,
+            Patronymic = dto.Patronymic,
+            AppointmentDate = dto.AppointmentDate,
+            IsVacant = dto.IsVacant
+        };
+
+        _context.Inspectors.Add(inspector);
+        await _context.SaveChangesAsync();
+
+        return CreatedAtAction(nameof(GetById), new { id = inspector.Id }, new { inspector.Id });
+    }
+
+    [Authorize(Policy = "ChiefOrAdmin")]
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update(int id, [FromBody] InspectorUpdateDto dto)
+    {
+        var inspector = await _context.Inspectors.FindAsync(id);
+        if (inspector == null)
+            return NotFound();
+
+        inspector.SubdivisionId = dto.SubdivisionId;
+        inspector.PositionId = dto.PositionId;
+        inspector.MilitaryRank = dto.MilitaryRank;
+        inspector.LastName = dto.LastName;
+        inspector.FirstName = dto.FirstName;
+        inspector.Patronymic = dto.Patronymic;
+        inspector.AppointmentDate = dto.AppointmentDate;
+        inspector.IsVacant = dto.IsVacant;
+
+        await _context.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [Authorize(Policy = "AdminOnly")]
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var inspector = await _context.Inspectors.FindAsync(id);
+        if (inspector == null)
+            return NotFound();
+
+        _context.Inspectors.Remove(inspector);
+        await _context.SaveChangesAsync();
+        return NoContent();
     }
 }

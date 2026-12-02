@@ -9,13 +9,52 @@ public static class DbInitializer
     {
         await context.Database.MigrateAsync();
 
+        if (!await context.Positions.AnyAsync())
+        {
+            context.Positions.AddRange(
+                new Position { Title = "Начальник ПМО", SortOrder = 1 },
+                new Position { Title = "Заступник начальника ПМО", SortOrder = 2 },
+                new Position { Title = "Старший ІПС в.к.", SortOrder = 3 },
+                new Position { Title = "ІПС в.к.", SortOrder = 4 },
+                new Position { Title = "Інспектор прикордонної служби", SortOrder = 5 },
+                new Position { Title = "Молодший інспектор", SortOrder = 6 }
+            );
+            await context.SaveChangesAsync();
+        }
+
+        if (!await context.Subdivisions.AnyAsync())
+        {
+            var subdivisions = new[]
+            {
+                new Subdivision { Name = "ПМО \"Шегині\"", Type = "А", SortOrder = 1, IsActive = true },
+                new Subdivision { Name = "ПМО \"Рава-Руська\"", Type = "А", SortOrder = 2, IsActive = true },
+                new Subdivision { Name = "ПМО \"Жовква\"", Type = "Б", SortOrder = 3, IsActive = true },
+                new Subdivision { Name = "ПМО \"Яворів\"", Type = "Б", SortOrder = 4, IsActive = true },
+                new Subdivision { Name = "ПМО \"Угнів\"", Type = "А", SortOrder = 5, IsActive = true },
+                new Subdivision { Name = "ПМО \"Белз\"", Type = "А", SortOrder = 6, IsActive = true },
+            };
+            context.Subdivisions.AddRange(subdivisions);
+            await context.SaveChangesAsync();
+
+            // Add staffing data
+            foreach (var sub in subdivisions)
+            {
+                context.Staffings.AddRange(
+                    new Staffing { SubdivisionId = sub.Id, ResourceType = "о/с", Authorized = 15, Actual = 10 + sub.SortOrder },
+                    new Staffing { SubdivisionId = sub.Id, ResourceType = "ТЗСП", Authorized = 5, Actual = 3 },
+                    new Staffing { SubdivisionId = sub.Id, ResourceType = "МТ", Authorized = 3, Actual = 2 }
+                );
+            }
+            await context.SaveChangesAsync();
+        }
+
         if (!await context.Users.AnyAsync())
         {
             var adminUser = new User
             {
                 Login = "admin",
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword("admin123"),
-                RoleId = 1, // Admin
+                RoleId = 1,
                 IsActive = true
             };
 
