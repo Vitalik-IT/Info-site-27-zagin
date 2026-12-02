@@ -63,6 +63,19 @@ public static class DbInitializer
             await context.SaveChangesAsync();
         }
 
+        if (!await context.DocumentCategories.AnyAsync())
+        {
+            context.DocumentCategories.AddRange(
+                new DocumentCategory { Name = "Накази ДПСУ", SortOrder = 1 },
+                new DocumentCategory { Name = "Накази ЗхРУ", SortOrder = 2 },
+                new DocumentCategory { Name = "Накази 27 прикордонного загону", SortOrder = 3 },
+                new DocumentCategory { Name = "Інструкції та положення", SortOrder = 4 },
+                new DocumentCategory { Name = "Методичні рекомендації", SortOrder = 5 },
+                new DocumentCategory { Name = "Інше", SortOrder = 6 }
+            );
+            await context.SaveChangesAsync();
+        }
+
         if (!await context.Users.AnyAsync())
         {
             var adminUser = new User

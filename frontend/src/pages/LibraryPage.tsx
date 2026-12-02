@@ -1,11 +1,177 @@
+import { useState, useEffect, useCallback } from 'react';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
+import Modal from '../components/common/Modal';
+import { useAuthStore } from '../store/authStore';
+import { documentsApi, documentCategoriesApi } from '../api/documents';
+import type { DocumentListItem, DocumentCategoryItem } from '../api/documents';
+
+function formatFileTypeBadge(fileType: string) {
+  const ft = fileType.toUpperCase();
+  switch (ft) {
+    case 'PDF':
+      return 'bg-accent-green/20 text-accent-green';
+    case 'DOCX':
+    case 'DOC':
+      return 'bg-blue-500/20 text-blue-400';
+    case 'XLSX':
+    case 'XLS':
+      return 'bg-accent-yellow/20 text-accent-yellow';
+    default:
+      return 'bg-text-secondary/20 text-text-secondary';
+  }
+}
+
+function formatDate(dateStr: string): string {
+  try {
+    return new Date(dateStr).toLocaleDateString('uk-UA', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+  } catch {
+    return dateStr;
+  }
+}
 
 export default function LibraryPage() {
+  const { user } = useAuthStore();
+  const canEdit = user?.role === 'Admin' || user?.role === 'Chief';
+  const isAdmin = user?.role === 'Admin';
+
+  const [documents, setDocuments] = useState<DocumentListItem[]>([]);
+  const [categories, setCategories] = useState<DocumentCategoryItem[]>([]);
+  const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  // Upload modal
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadCategoryId, setUploadCategoryId] = useState<number | null>(null);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  // Edit modal
+  const [editOpen, setEditOpen] = useState(false);
+  const [editDoc, setEditDoc] = useState<DocumentListItem | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editCategoryId, setEditCategoryId] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Delete confirm
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteDoc, setDeleteDoc] = useState<DocumentListItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const fetchCategories = useCallback(async () => {
+    try {
+      const data = await documentCategoriesApi.getAll();
+      setCategories(data);
+      if (data.length > 0 && uploadCategoryId === null) {
+        setUploadCategoryId(data[0].id);
+      }
+    } catch (err) {
+      console.error('Failed to fetch categories', err);
+    }
+  }, []);
+
+  const fetchDocuments = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await documentsApi.getAll(activeCategoryId ?? undefined);
+      setDocuments(data);
+    } catch (err) {
+      console.error('Failed to fetch documents', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [activeCategoryId]);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
+
+  useEffect(() => {
+    fetchDocuments();
+  }, [fetchDocuments]);
+
+  const totalDocCount = categories.reduce((sum, c) => sum + c.documentCount, 0);
+
+  // Upload handler
+  const handleUpload = async () => {
+    if (!uploadTitle.trim() || !uploadCategoryId || !uploadFile) return;
+    setUploading(true);
+    try {
+      await documentsApi.upload(uploadTitle.trim(), uploadCategoryId, uploadFile);
+      setUploadOpen(false);
+      setUploadTitle('');
+      setUploadFile(null);
+      await Promise.all([fetchDocuments(), fetchCategories()]);
+    } catch (err) {
+      console.error('Upload failed', err);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // Edit handler
+  const openEdit = (doc: DocumentListItem) => {
+    setEditDoc(doc);
+    setEditTitle(doc.title);
+    setEditCategoryId(doc.categoryId);
+    setEditOpen(true);
+  };
+
+  const handleEdit = async () => {
+    if (!editDoc || !editTitle.trim() || !editCategoryId) return;
+    setSaving(true);
+    try {
+      await documentsApi.update(editDoc.id, { title: editTitle.trim(), categoryId: editCategoryId });
+      setEditOpen(false);
+      setEditDoc(null);
+      await Promise.all([fetchDocuments(), fetchCategories()]);
+    } catch (err) {
+      console.error('Update failed', err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Delete handler
+  const openDelete = (doc: DocumentListItem) => {
+    setDeleteDoc(doc);
+    setDeleteOpen(true);
+  };
+
+  const handleDelete = async () => {
+    if (!deleteDoc) return;
+    setDeleting(true);
+    try {
+      await documentsApi.delete(deleteDoc.id);
+      setDeleteOpen(false);
+      setDeleteDoc(null);
+      await Promise.all([fetchDocuments(), fetchCategories()]);
+    } catch (err) {
+      console.error('Delete failed', err);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  // Download handler
+  const handleDownload = async (doc: DocumentListItem) => {
+    try {
+      await documentsApi.download(doc.id, doc.title, doc.fileType);
+    } catch (err) {
+      console.error('Download failed', err);
+    }
+  };
+
   return (
     <PageWrapper>
       <Header />
       <main className="max-w-7xl mx-auto px-4 py-8">
+        {/* Page header */}
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-text-primary mb-2">
             <span className="text-6xl font-bold text-text-secondary/10 mr-3">04</span>
@@ -13,10 +179,226 @@ export default function LibraryPage() {
           </h2>
           <p className="text-text-secondary">Керівні документи та нормативна база</p>
         </div>
-        <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center text-text-secondary">
-          Бібліотека документів буде реалізована на наступному етапі
+
+        {/* Category filter + upload button */}
+        <div className="flex flex-wrap items-center gap-2 mb-6">
+          <button
+            onClick={() => setActiveCategoryId(null)}
+            className={`px-5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+              activeCategoryId === null
+                ? 'bg-accent-green text-bg-primary'
+                : 'bg-bg-card border border-border-card text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            Всі ({totalDocCount})
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              onClick={() => setActiveCategoryId(cat.id)}
+              className={`px-5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                activeCategoryId === cat.id
+                  ? 'bg-accent-green text-bg-primary'
+                  : 'bg-bg-card border border-border-card text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              {cat.name} ({cat.documentCount})
+            </button>
+          ))}
+
+          {canEdit && (
+            <button
+              onClick={() => {
+                setUploadTitle('');
+                setUploadFile(null);
+                if (categories.length > 0) setUploadCategoryId(categories[0].id);
+                setUploadOpen(true);
+              }}
+              className="ml-auto px-4 py-2.5 bg-accent-green text-bg-primary rounded-lg text-sm font-medium hover:bg-accent-green/90 transition-colors"
+            >
+              + Завантажити документ
+            </button>
+          )}
         </div>
+
+        {/* Document list */}
+        {loading ? (
+          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center text-text-secondary">
+            Завантаження...
+          </div>
+        ) : documents.length === 0 ? (
+          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center text-text-secondary">
+            {activeCategoryId ? 'Немає документів у цій категорії' : 'Немає документів'}
+          </div>
+        ) : (
+          <div className="bg-bg-card border border-border-card rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-border-card">
+              <h3 className="text-lg font-semibold text-text-primary">
+                Документи ({documents.length})
+              </h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border-card text-text-secondary">
+                    <th className="text-left px-5 py-3 font-medium">Назва</th>
+                    <th className="text-left px-5 py-3 font-medium">Категорія</th>
+                    <th className="text-left px-5 py-3 font-medium">Тип файлу</th>
+                    <th className="text-left px-5 py-3 font-medium">Завантажено</th>
+                    <th className="text-left px-5 py-3 font-medium">Автор</th>
+                    <th className="text-right px-5 py-3 font-medium">Дії</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {documents.map((doc) => (
+                    <tr key={doc.id} className="border-b border-border-card last:border-0 hover:bg-bg-primary/50">
+                      <td className="px-5 py-3 text-text-primary font-medium max-w-xs truncate">
+                        {doc.title}
+                      </td>
+                      <td className="px-5 py-3 text-text-secondary">{doc.categoryName}</td>
+                      <td className="px-5 py-3">
+                        <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${formatFileTypeBadge(doc.fileType)}`}>
+                          {doc.fileType.toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 text-text-secondary">{formatDate(doc.uploadedAt)}</td>
+                      <td className="px-5 py-3 text-text-secondary">{doc.uploadedByLogin}</td>
+                      <td className="px-5 py-3 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleDownload(doc)}
+                            className="px-3 py-1.5 bg-bg-primary border border-accent-green text-accent-green rounded-lg text-xs font-medium hover:bg-accent-green hover:text-bg-primary transition-colors"
+                          >
+                            Завантажити
+                          </button>
+                          {canEdit && (
+                            <button
+                              onClick={() => openEdit(doc)}
+                              className="px-3 py-1.5 bg-bg-primary border border-accent-yellow text-accent-yellow rounded-lg text-xs font-medium hover:bg-accent-yellow hover:text-bg-primary transition-colors"
+                            >
+                              Редагувати
+                            </button>
+                          )}
+                          {isAdmin && (
+                            <button
+                              onClick={() => openDelete(doc)}
+                              className="px-3 py-1.5 bg-bg-primary border border-accent-red text-accent-red rounded-lg text-xs font-medium hover:bg-accent-red hover:text-bg-primary transition-colors"
+                            >
+                              Видалити
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </main>
+
+      {/* Upload Modal */}
+      <Modal isOpen={uploadOpen} onClose={() => setUploadOpen(false)} title="Завантажити документ">
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm text-text-secondary mb-1">Назва документа</label>
+            <input
+              type="text"
+              value={uploadTitle}
+              onChange={(e) => setUploadTitle(e.target.value)}
+              placeholder="Введіть назву..."
+              className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary text-sm focus:border-accent-green focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-sm text-text-secondary mb-1">Категорія</label>
+            <select
+              value={uploadCategoryId ?? ''}
+              onChange={(e) => setUploadCategoryId(Number(e.target.value))}
+              className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary text-sm focus:border-accent-green focus:outline-none"
+            >
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>{cat.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm text-text-secondary mb-1">Файл</label>
+            <input
+              type="file"
+              accept=".pdf,.docx,.doc,.xlsx,.xls"
+              onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+              className="w-full text-sm text-text-secondary file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:border-border-card file:text-sm file:font-medium file:bg-bg-primary file:text-text-primary hover:file:bg-bg-card"
+            />
+          </div>
+          <button
+            onClick={handleUpload}
+            disabled={uploading || !uploadTitle.trim() || !uploadCategoryId || !uploadFile}
+            className="w-full px-4 py-2.5 bg-accent-green text-bg-primary rounded-lg text-sm font-medium hover:bg-accent-green/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {uploading ? 'Завантаження...' : 'Завантажити'}
+          </button>
+        </div>
+      </Modal>
+
+      {/* Edit Modal */}
+      <Modal isOpen={editOpen} onClose={() => setEditOpen(false)} title="Редагувати документ">
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm text-text-secondary mb-1">Назва документа</label>
+            <input
+              type="text"
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary text-sm focus:border-accent-green focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-sm text-text-secondary mb-1">Категорія</label>
+            <select
+              value={editCategoryId ?? ''}
+              onChange={(e) => setEditCategoryId(Number(e.target.value))}
+              className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary text-sm focus:border-accent-green focus:outline-none"
+            >
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>{cat.name}</option>
+              ))}
+            </select>
+          </div>
+          <button
+            onClick={handleEdit}
+            disabled={saving || !editTitle.trim() || !editCategoryId}
+            className="w-full px-4 py-2.5 bg-accent-green text-bg-primary rounded-lg text-sm font-medium hover:bg-accent-green/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {saving ? 'Збереження...' : 'Зберегти'}
+          </button>
+        </div>
+      </Modal>
+
+      {/* Delete Confirm Modal */}
+      <Modal isOpen={deleteOpen} onClose={() => setDeleteOpen(false)} title="Видалити документ">
+        <div className="space-y-4">
+          <p className="text-text-secondary text-sm">
+            Ви впевнені, що хочете видалити документ <span className="text-text-primary font-medium">"{deleteDoc?.title}"</span>? Цю дію неможливо скасувати.
+          </p>
+          <div className="flex gap-3">
+            <button
+              onClick={() => setDeleteOpen(false)}
+              className="flex-1 px-4 py-2.5 bg-bg-primary border border-border-card text-text-secondary rounded-lg text-sm font-medium hover:text-text-primary transition-colors"
+            >
+              Скасувати
+            </button>
+            <button
+              onClick={handleDelete}
+              disabled={deleting}
+              className="flex-1 px-4 py-2.5 bg-accent-red text-white rounded-lg text-sm font-medium hover:bg-accent-red/90 transition-colors disabled:opacity-50"
+            >
+              {deleting ? 'Видалення...' : 'Видалити'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </PageWrapper>
   );
 }
