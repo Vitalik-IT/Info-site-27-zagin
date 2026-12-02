@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ПМО 27 прикордонного загону — Прототип</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg-primary: #191919;
+      --bg-card: #1E1E1E;
+      --border-card: #2A2A2A;
+      --accent-green: #00C853;
+      --accent-yellow: #FFD600;
+      --accent-red: #FF1744;
+      --text-primary: #FFFFFF;
+      --text-secondary: #B0B0B0;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+    }
+
+    /* Background overlay */
+    .page-wrapper {
+      position: relative;
+      min-height: 100vh;
+    }
+
+    .bg-image {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(
+        to bottom,
+        rgba(0,0,0,0.75) 0%,
+        rgba(0,0,0,0.65) 50%,
+        rgba(0,0,0,0.85) 100%
+      ),
+      url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800"><rect fill="%23263238" width="1200" height="800"/><text x="600" y="400" text-anchor="middle" fill="%23455A64" font-size="24" font-family="sans-serif">Фото кордону</text></svg>');
+      background-size: cover;
+      background-position: center;
+      z-index: 0;
+    }
+
+    .content { position: relative; z-index: 1; }
+
+    /* Header */
+    header {
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border-card);
+      padding: 0 24px;
+    }
+
+    .header-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+    }
+
+    .logo {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent-green);
+    }
+
+    nav {
+      display: flex;
+      gap: 32px;
+    }
+
+    nav a {
+      text-decoration: none;
+      color: var(--text-secondary);
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: color 0.2s;
+      position: relative;
+    }
+
+    nav a:hover { color: var(--text-primary); }
+
+    nav a .num {
+      font-size: 28px;
+      font-weight: 700;
+      opacity: 0.15;
+      line-height: 1;
+      transition: opacity 0.2s, color 0.2s;
+    }
+
+    nav a:hover .num {
+      opacity: 0.3;
+      color: var(--accent-green);
+    }
+
+    nav a.active { color: var(--text-primary); }
+    nav a.active .num { opacity: 0.3; color: var(--accent-green); }
+
+    .user-info {
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    /* Main content */
+    main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 32px 24px;
+    }
+
+    .page-title {
+      display: flex;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .page-title .big-num {
+      font-size: 72px;
+      font-weight: 700;
+      color: rgba(255,255,255,0.06);
+      margin-right: 16px;
+      line-height: 1;
+    }
+
+    .page-title h2 {
+      font-size: 28px;
+      font-weight: 700;
+    }
+
+    .page-subtitle {
+      color: var(--text-secondary);
+      font-size: 15px;
+      margin-bottom: 32px;
+    }
+
+    /* Cards grid */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 12px;
+      padding: 20px;
+      transition: border-color 0.3s, box-shadow 0.3s;
+      cursor: pointer;
+    }
+
+    .card:hover {
+      border-color: rgba(0, 200, 83, 0.4);
+      box-shadow: 0 4px 24px rgba(0, 200, 83, 0.05);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .card-badge {
+      display: inline-block;
+      padding: 2px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 4px;
+      background: rgba(0, 200, 83, 0.15);
+      color: var(--accent-green);
+      margin-bottom: 8px;
+    }
+
+    .card-title {
+      font-size: 17px;
+      font-weight: 600;
+    }
+
+    .card-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+
+    .card-row .label { color: var(--text-secondary); }
+    .card-row .value { color: var(--text-primary); font-weight: 500; }
+
+    /* Progress bar */
+    .progress-container { margin: 12px 0; }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+
+    .progress-label .pct { font-weight: 600; }
+
+    .progress-bar {
+      width: 100%;
+      height: 8px;
+      background: var(--border-card);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.6s ease;
+    }
+
+    .progress-fill.green { background: var(--accent-green); }
+    .progress-fill.yellow { background: var(--accent-yellow); }
+    .progress-fill.red { background: var(--accent-red); }
+
+    /* Stats summary */
+    .stats-row {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .stat-card {
+      flex: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 32px;
+      font-weight: 700;
+      color: var(--accent-green);
+      margin-bottom: 4px;
+    }
+
+    .stat-label {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      nav { display: none; }
+      .cards-grid { grid-template-columns: 1fr; }
+      .stats-row { flex-direction: column; }
+      .page-title .big-num { font-size: 48px; }
+      .page-title h2 { font-size: 22px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <div class="bg-image"></div>
+    <div class="content">
+
+      <!-- Header -->
+      <header>
+        <div class="header-inner">
+          <div class="logo">ПМО 27 прикордонного загону</div>
+          <nav>
+            <a href="#" class="active"><span class="num">01</span> Підрозділи</a>
+            <a href="#"><span class="num">02</span> Звіти</a>
+            <a href="#"><span class="num">03</span> Персональний кабінет</a>
+            <a href="#"><span class="num">04</span> Бібліотека</a>
+            <a href="#"><span class="num">05</span> Адмін-панель</a>
+          </nav>
+          <div class="user-info">Адмін ▾</div>
+        </div>
+      </header>
+
+      <!-- Main -->
+      <main>
+        <!-- Page title -->
+        <div class="page-title">
+          <span class="big-num">01</span>
+          <h2>Підрозділи</h2>
+        </div>
+        <p class="page-subtitle">Структура підрозділів моніторингу обстановки</p>
+
+        <!-- Summary stats -->
+        <div class="stats-row">
+          <div class="stat-card">
+            <div class="stat-value">6</div>
+            <div class="stat-label">Підрозділів</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">42</div>
+            <div class="stat-label">Інспекторів</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" style="color: var(--accent-yellow);">78%</div>
+            <div class="stat-label">Укомплектованість</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">12</div>
+            <div class="stat-label">Транспортних засобів</div>
+          </div>
+        </div>
+
+        <!-- Subdivision cards -->
+        <div class="cards-grid">
+
+          <!-- Card 1 — 100% -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-badge">Тип А</span>
+                <div class="card-title">ПМО "Шегині"</div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Особовий склад</span>
+              <span class="value">15 / 15</span>
+            </div>
+            <div class="progress-container">
+              <div class="progress-label">
+                <span class="label">Укомплектованість</span>
+                <span class="pct" style="color: var(--accent-green);">100%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill green" style="width: 100%;"></div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Інспекторів</span>
+              <span class="value">8</span>
+            </div>
+            <div class="card-row">
+              <span class="label">ТЗСП</span>
+              <span class="value">3</span>
+            </div>
+          </div>
+
+          <!-- Card 2 — 80% -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-badge">Тип А</span>
+                <div class="card-title">ПМО "Рава-Руська"</div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Особовий склад</span>
+              <span class="value">10 / 12</span>
+            </div>
+            <div class="progress-container">
+              <div class="progress-label">
+                <span class="label">Укомплектованість</span>
+                <span class="pct" style="color: var(--accent-yellow);">83%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill yellow" style="width: 83%;"></div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Інспекторів</span>
+              <span class="value">6</span>
+            </div>
+            <div class="card-row">
+              <span class="label">ТЗСП</span>
+              <span class="value">2</span>
+            </div>
+          </div>
+
+          <!-- Card 3 — 40% -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-badge">Тип Б</span>
+                <div class="card-title">ПМО "Жовква"</div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Особовий склад</span>
+              <span class="value">4 / 10</span>
+            </div>
+            <div class="progress-container">
+              <div class="progress-label">
+                <span class="label">Укомплектованість</span>
+                <span class="pct" style="color: var(--accent-red);">40%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill red" style="width: 40%;"></div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Інспекторів</span>
+              <span class="value">3</span>
+            </div>
+            <div class="card-row">
+              <span class="label">ТЗСП</span>
+              <span class="value">1</span>
+            </div>
+          </div>
+
+          <!-- Card 4 — 75% -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-badge">Тип Б</span>
+                <div class="card-title">ПМО "Яворів"</div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Особовий склад</span>
+              <span class="value">6 / 8</span>
+            </div>
+            <div class="progress-container">
+              <div class="progress-label">
+                <span class="label">Укомплектованість</span>
+                <span class="pct" style="color: var(--accent-yellow);">75%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill yellow" style="width: 75%;"></div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Інспекторів</span>
+              <span class="value">4</span>
+            </div>
+            <div class="card-row">
+              <span class="label">ТЗСП</span>
+              <span class="value">2</span>
+            </div>
+          </div>
+
+          <!-- Card 5 — 60% -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-badge">Тип А</span>
+                <div class="card-title">ПМО "Угнів"</div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Особовий склад</span>
+              <span class="value">9 / 15</span>
+            </div>
+            <div class="progress-container">
+              <div class="progress-label">
+                <span class="label">Укомплектованість</span>
+                <span class="pct" style="color: var(--accent-yellow);">60%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill yellow" style="width: 60%;"></div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Інспекторів</span>
+              <span class="value">5</span>
+            </div>
+            <div class="card-row">
+              <span class="label">ТЗСП</span>
+              <span class="value">2</span>
+            </div>
+          </div>
+
+          <!-- Card 6 — 90% -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-badge">Тип А</span>
+                <div class="card-title">ПМО "Белз"</div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Особовий склад</span>
+              <span class="value">9 / 10</span>
+            </div>
+            <div class="progress-container">
+              <div class="progress-label">
+                <span class="label">Укомплектованість</span>
+                <span class="pct" style="color: var(--accent-yellow);">90%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill yellow" style="width: 90%;"></div>
+              </div>
+            </div>
+            <div class="card-row">
+              <span class="label">Інспекторів</span>
+              <span class="value">5</span>
+            </div>
+            <div class="card-row">
+              <span class="label">ТЗСП</span>
+              <span class="value">2</span>
+            </div>
+          </div>
+
+        </div>
+      </main>
+
+    </div>
+  </div>
+</body>
+</html>
