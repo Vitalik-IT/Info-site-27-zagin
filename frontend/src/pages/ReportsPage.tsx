@@ -44,6 +44,7 @@ export default function ReportsPage() {
   const [dateFrom, setDateFrom] = useState(() => formatDate(new Date(new Date().getFullYear(), 0, 1)));
   const [dateTo, setDateTo] = useState(() => formatDate(new Date()));
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   // Data
   const [subdivisionData, setSubdivisionData] = useState<SubdivisionReportRow[]>([]);
@@ -90,6 +91,34 @@ export default function ReportsPage() {
     fetchData();
   }, [fetchData]);
 
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      if (activeTab === 'subdivisions') {
+        await reportsApi.exportBySubdivision(dateFrom, dateTo);
+      } else if (activeTab === 'inspectors' && selectedSubdivisionId) {
+        await reportsApi.exportByInspector(selectedSubdivisionId, dateFrom, dateTo);
+      } else if (activeTab === 'articles') {
+        await reportsApi.exportDetentionsByArticle(dateFrom, dateTo);
+      }
+    } catch (err) {
+      console.error('Export failed', err);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleExportStaffing = async () => {
+    setExporting(true);
+    try {
+      await reportsApi.exportStaffingSummary();
+    } catch (err) {
+      console.error('Export failed', err);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const tabs: { key: Tab; label: string }[] = [
     { key: 'subdivisions', label: 'За підрозділами' },
     { key: 'inspectors', label: 'За інспекторами' },
@@ -134,8 +163,8 @@ export default function ReportsPage() {
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-2 mb-6">
+        {/* Tabs + Export */}
+        <div className="flex flex-wrap items-center gap-2 mb-6">
           {tabs.map((tab) => (
             <button
               key={tab.key}
@@ -149,6 +178,22 @@ export default function ReportsPage() {
               {tab.label}
             </button>
           ))}
+          <div className="ml-auto flex gap-2">
+            <button
+              onClick={handleExport}
+              disabled={exporting}
+              className="px-4 py-2.5 bg-bg-card border border-accent-green text-accent-green rounded-lg text-sm font-medium hover:bg-accent-green hover:text-bg-primary transition-colors disabled:opacity-50"
+            >
+              {exporting ? 'Експорт...' : 'Excel'}
+            </button>
+            <button
+              onClick={handleExportStaffing}
+              disabled={exporting}
+              className="px-4 py-2.5 bg-bg-card border border-border-card text-text-secondary rounded-lg text-sm font-medium hover:border-accent-green hover:text-accent-green transition-colors disabled:opacity-50"
+            >
+              Укомплектованість (Excel)
+            </button>
+          </div>
         </div>
 
         {/* Tab content */}

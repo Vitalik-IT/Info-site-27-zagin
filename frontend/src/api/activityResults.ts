@@ -122,4 +122,35 @@ export const reportsApi = {
     const response = await apiClient.get('/reports/staffing-summary');
     return response.data;
   },
+
+  // Excel export helpers — trigger file download
+  exportBySubdivision: (from: string, to: string) =>
+    downloadExcel(`/reports/export/by-subdivision?from=${from}&to=${to}`),
+
+  exportByInspector: (subdivisionId: number, from: string, to: string) =>
+    downloadExcel(`/reports/export/by-inspector?subdivisionId=${subdivisionId}&from=${from}&to=${to}`),
+
+  exportDetentionsByArticle: (from: string, to: string) =>
+    downloadExcel(`/reports/export/detentions-by-article?from=${from}&to=${to}`),
+
+  exportStaffingSummary: () =>
+    downloadExcel('/reports/export/staffing-summary'),
 };
+
+async function downloadExcel(url: string) {
+  const response = await apiClient.get(url, { responseType: 'blob' });
+  const contentDisposition = response.headers['content-disposition'] as string | undefined;
+  let fileName = 'report.xlsx';
+  if (contentDisposition) {
+    const match = contentDisposition.match(/filename\*?=(?:UTF-8'')?([^;\n]+)/i);
+    if (match) fileName = decodeURIComponent(match[1].replace(/"/g, ''));
+  }
+  const blob = new Blob([response.data], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
