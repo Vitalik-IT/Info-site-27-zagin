@@ -64,7 +64,7 @@ export default function HomePage() {
 
   if (loading) {
     return (
-      <PageWrapper>
+      <PageWrapper pageName="home">
         <Header />
         <main className="max-w-7xl mx-auto px-4 py-8">
           <div className="text-center text-text-secondary py-20">Завантаження...</div>
@@ -74,9 +74,9 @@ export default function HomePage() {
   }
 
   return (
-    <PageWrapper>
+    <PageWrapper pageName="home">
       <Header />
-      <main className="max-w-7xl mx-auto px-4 py-8">
+      <main className="max-w-7xl mx-auto px-4 py-8 animate-fade-in-up">
         <div className="flex items-center justify-between mb-8">
           <div>
             <h2 className="text-3xl font-bold text-text-primary mb-2">

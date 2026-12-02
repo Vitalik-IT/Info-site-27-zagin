@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 
@@ -13,6 +14,7 @@ export default function Header() {
   const { isAuthenticated, user, logout } = useAuthStore();
   const location = useLocation();
   const navigate = useNavigate();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -32,6 +34,7 @@ export default function Header() {
           </h1>
         </Link>
 
+        {/* Desktop nav */}
         <nav className="hidden md:flex items-center gap-6">
           {visibleItems.map((item) => {
             const isActive = location.pathname === item.path;
@@ -58,20 +61,67 @@ export default function Header() {
           })}
         </nav>
 
-        {isAuthenticated && user && (
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-text-secondary">
-              {user.login} ({user.role})
-            </span>
-            <button
-              onClick={handleLogout}
-              className="text-sm text-text-secondary hover:text-accent-red transition-colors"
-            >
-              Вийти
-            </button>
-          </div>
-        )}
+        <div className="flex items-center gap-4">
+          {isAuthenticated && user && (
+            <>
+              <span className="text-sm text-text-secondary hidden sm:inline">
+                {user.login} ({user.role})
+              </span>
+              <button
+                onClick={handleLogout}
+                className="text-sm text-text-secondary hover:text-accent-red transition-colors hidden md:inline"
+              >
+                Вийти
+              </button>
+            </>
+          )}
+
+          {/* Mobile hamburger */}
+          <button
+            onClick={() => setMobileOpen(!mobileOpen)}
+            className="md:hidden flex flex-col gap-1.5 p-1"
+            aria-label="Меню"
+          >
+            <span className={`block w-6 h-0.5 bg-text-primary transition-transform ${mobileOpen ? 'rotate-45 translate-y-2' : ''}`} />
+            <span className={`block w-6 h-0.5 bg-text-primary transition-opacity ${mobileOpen ? 'opacity-0' : ''}`} />
+            <span className={`block w-6 h-0.5 bg-text-primary transition-transform ${mobileOpen ? '-rotate-45 -translate-y-2' : ''}`} />
+          </button>
+        </div>
       </div>
+
+      {/* Mobile menu */}
+      {mobileOpen && (
+        <nav className="md:hidden border-t border-border-card animate-slide-down">
+          <div className="max-w-7xl mx-auto px-4 py-3 space-y-2">
+            {visibleItems.map((item) => {
+              const isActive = location.pathname === item.path;
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex items-center gap-3 py-2 px-3 rounded-lg transition-colors ${
+                    isActive
+                      ? 'bg-accent-green/10 text-text-primary'
+                      : 'text-text-secondary hover:bg-bg-primary hover:text-text-primary'
+                  }`}
+                >
+                  <span className="text-xl font-bold text-accent-green/30">{item.number}</span>
+                  <span className="text-sm">{item.label}</span>
+                </Link>
+              );
+            })}
+            {isAuthenticated && (
+              <button
+                onClick={() => { setMobileOpen(false); handleLogout(); }}
+                className="w-full text-left py-2 px-3 text-sm text-accent-red hover:bg-bg-primary rounded-lg transition-colors"
+              >
+                Вийти
+              </button>
+            )}
+          </div>
+        </nav>
+      )}
     </header>
   );
 }

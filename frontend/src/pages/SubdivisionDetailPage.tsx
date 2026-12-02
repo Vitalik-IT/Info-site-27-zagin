@@ -102,7 +102,7 @@ export default function SubdivisionDetailPage() {
 
   if (loading) {
     return (
-      <PageWrapper><Header />
+      <PageWrapper pageName="home"><Header />
         <main className="max-w-7xl mx-auto px-4 py-8">
           <div className="text-center text-text-secondary py-20">Завантаження...</div>
         </main>
@@ -112,7 +112,7 @@ export default function SubdivisionDetailPage() {
 
   if (!subdivision) {
     return (
-      <PageWrapper><Header />
+      <PageWrapper pageName="home"><Header />
         <main className="max-w-7xl mx-auto px-4 py-8">
           <div className="text-center text-text-secondary py-20">Підрозділ не знайдено</div>
         </main>
@@ -121,7 +121,7 @@ export default function SubdivisionDetailPage() {
   }
 
   return (
-    <PageWrapper>
+    <PageWrapper pageName="home">
       <Header />
       <main className="max-w-7xl mx-auto px-4 py-8">
         <Link to="/" className="text-accent-green hover:underline text-sm mb-4 inline-block">&larr; Назад до підрозділів</Link>

@@ -217,7 +217,7 @@ export default function AdminPage() {
     'px-4 py-2.5 bg-bg-card border border-border-card text-text-secondary rounded-lg text-sm font-medium hover:text-text-primary transition-colors';
 
   return (
-    <PageWrapper>
+    <PageWrapper pageName="admin">
       <Header />
       <main className="max-w-7xl mx-auto px-4 py-8">
         {/* Page header */}

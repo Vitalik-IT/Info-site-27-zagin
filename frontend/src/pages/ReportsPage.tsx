@@ -126,7 +126,7 @@ export default function ReportsPage() {
   ];
 
   return (
-    <PageWrapper>
+    <PageWrapper pageName="reports">
       <Header />
       <main className="max-w-7xl mx-auto px-4 py-8">
         {/* Page header */}
