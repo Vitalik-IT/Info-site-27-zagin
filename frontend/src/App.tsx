@@ -9,6 +9,7 @@ import PersonalPage from './pages/PersonalPage';
 import LibraryPage from './pages/LibraryPage';
 import AdminPage from './pages/AdminPage';
 import SubdivisionDetailPage from './pages/SubdivisionDetailPage';
+import ProfilePage from './pages/ProfilePage';
 
 function App() {
   const checkAuth = useAuthStore((s) => s.checkAuth);
@@ -58,6 +59,14 @@ function App() {
           element={
             <ProtectedRoute>
               <LibraryPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
             </ProtectedRoute>
           }
         />

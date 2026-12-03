@@ -33,6 +33,18 @@ export interface AuditLogResponse {
   pageSize: number;
 }
 
+export interface AdminSubdivisionItem {
+  id: number;
+  name: string;
+  type: string;
+  sortOrder: number;
+  isActive: boolean;
+  parentId: number | null;
+  parentName: string | null;
+  inspectorCount: number;
+  childrenCount: number;
+}
+
 export interface PageBackgroundItem {
   id: number;
   pageName: string;
@@ -74,6 +86,25 @@ export const adminApi = {
   getAuditLog: async (params?: { userId?: number; entityType?: string; page?: number; pageSize?: number }): Promise<AuditLogResponse> => {
     const response = await apiClient.get<AuditLogResponse>('/admin/audit-log', { params });
     return response.data;
+  },
+
+  // Subdivisions
+  getSubdivisions: async (): Promise<AdminSubdivisionItem[]> => {
+    const response = await apiClient.get<AdminSubdivisionItem[]>('/admin/subdivisions');
+    return response.data;
+  },
+
+  createSubdivision: async (data: { name: string; type: string; sortOrder: number; parentId?: number | null }): Promise<{ id: number }> => {
+    const response = await apiClient.post<{ id: number }>('/admin/subdivisions', data);
+    return response.data;
+  },
+
+  updateSubdivision: async (id: number, data: { name: string; type: string; sortOrder: number; parentId?: number | null }): Promise<void> => {
+    await apiClient.put(`/admin/subdivisions/${id}`, data);
+  },
+
+  deleteSubdivision: async (id: number): Promise<void> => {
+    await apiClient.delete(`/admin/subdivisions/${id}`);
   },
 
   // Page Backgrounds

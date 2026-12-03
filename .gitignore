@@ -30,6 +30,8 @@ Thumbs.db
 
 # Uploads
 uploads/
+Uploads/
+backend/BorderGuard.API/Uploads/
 
 # Logs
 *.log

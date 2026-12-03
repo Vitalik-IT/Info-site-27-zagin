@@ -26,6 +26,7 @@ public class AuthService : IAuthService
         var user = await _context.Users
             .Include(u => u.Role)
             .Include(u => u.Subdivision)
+            .Include(u => u.Inspector)
             .FirstOrDefaultAsync(u => u.Login == request.Login && u.IsActive);
 
         if (user == null)
@@ -48,6 +49,7 @@ public class AuthService : IAuthService
         var user = await _context.Users
             .Include(u => u.Role)
             .Include(u => u.Subdivision)
+            .Include(u => u.Inspector)
             .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive);
 
         return user == null ? null : MapToDto(user);
@@ -96,7 +98,8 @@ public class AuthService : IAuthService
             Role = user.Role.Name,
             RoleId = user.RoleId,
             SubdivisionId = user.SubdivisionId,
-            SubdivisionName = user.Subdivision?.Name
+            SubdivisionName = user.Subdivision?.Name,
+            InspectorId = user.Inspector?.Id
         };
     }
 }

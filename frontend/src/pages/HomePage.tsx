@@ -2,19 +2,12 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
-import Modal from '../components/common/Modal';
-import { useAuthStore } from '../store/authStore';
 import { subdivisionsApi } from '../api/subdivisions';
 import type { SubdivisionListItem } from '../api/subdivisions';
 
 export default function HomePage() {
   const [subdivisions, setSubdivisions] = useState<SubdivisionListItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newType, setNewType] = useState('А');
-  const [newSortOrder, setNewSortOrder] = useState(1);
-  const { user } = useAuthStore();
   const navigate = useNavigate();
 
   const fetchData = async () => {
@@ -29,16 +22,6 @@ export default function HomePage() {
   };
 
   useEffect(() => { fetchData(); }, []);
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await subdivisionsApi.create({ name: newName, type: newType, sortOrder: newSortOrder });
-    setShowAddModal(false);
-    setNewName('');
-    setNewType('А');
-    setNewSortOrder(subdivisions.length + 1);
-    fetchData();
-  };
 
   const totalInspectors = subdivisions.reduce((sum, s) => sum + s.inspectorCount, 0);
   const totalVacant = subdivisions.reduce((sum, s) => sum + s.vacantCount, 0);
@@ -83,23 +66,15 @@ export default function HomePage() {
               <span className="text-6xl font-bold text-text-secondary/10 mr-3">01</span>
               Підрозділи
             </h2>
-            <p className="text-text-secondary">Структура підрозділів моніторингу обстановки</p>
+            <p className="text-text-secondary">Відділи прикордонної служби 27 прикордонного загону</p>
           </div>
-          {user?.role === 'Admin' && (
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="px-4 py-2 bg-accent-green text-bg-primary font-semibold rounded-lg hover:bg-accent-green/90 transition-colors"
-            >
-              + Додати підрозділ
-            </button>
-          )}
         </div>
 
         {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           <div className="bg-bg-card border border-border-card rounded-xl p-5 text-center">
             <div className="text-3xl font-bold text-accent-green">{subdivisions.length}</div>
-            <div className="text-sm text-text-secondary mt-1">Підрозділів</div>
+            <div className="text-sm text-text-secondary mt-1">ВПС</div>
           </div>
           <div className="bg-bg-card border border-border-card rounded-xl p-5 text-center">
             <div className="text-3xl font-bold text-accent-green">{totalInspectors}</div>
@@ -164,47 +139,6 @@ export default function HomePage() {
             );
           })}
         </div>
-
-        {/* Add Modal */}
-        <Modal isOpen={showAddModal} onClose={() => setShowAddModal(false)} title="Додати підрозділ">
-          <form onSubmit={handleCreate} className="space-y-4">
-            <div>
-              <label className="block text-sm text-text-secondary mb-1">Назва</label>
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary focus:border-accent-green focus:outline-none"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm text-text-secondary mb-1">Тип</label>
-              <select
-                value={newType}
-                onChange={(e) => setNewType(e.target.value)}
-                className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary focus:border-accent-green focus:outline-none"
-              >
-                <option value="А">А</option>
-                <option value="Б">Б</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm text-text-secondary mb-1">Порядок сортування</label>
-              <input
-                type="number"
-                value={newSortOrder}
-                onChange={(e) => setNewSortOrder(Number(e.target.value))}
-                className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary focus:border-accent-green focus:outline-none"
-                min={1}
-                required
-              />
-            </div>
-            <button type="submit" className="w-full py-2 bg-accent-green text-bg-primary font-semibold rounded-lg hover:bg-accent-green/90 transition-colors">
-              Створити
-            </button>
-          </form>
-        </Modal>
       </main>
     </PageWrapper>
   );

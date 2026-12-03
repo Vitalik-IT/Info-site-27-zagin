@@ -145,6 +145,92 @@ public class AdminController : ControllerBase
         return Ok(new { items, total, page, pageSize });
     }
 
+    // ─── Subdivisions ───
+
+    [HttpGet("subdivisions")]
+    public async Task<IActionResult> GetSubdivisions()
+    {
+        var subdivisions = await _db.Subdivisions
+            .Where(s => s.IsActive)
+            .OrderBy(s => s.SortOrder)
+            .Include(s => s.Parent)
+            .Include(s => s.Children.Where(c => c.IsActive))
+            .Include(s => s.Inspectors)
+            .Select(s => new
+            {
+                s.Id,
+                s.Name,
+                s.Type,
+                s.SortOrder,
+                s.IsActive,
+                s.ParentId,
+                ParentName = s.Parent != null ? s.Parent.Name : null,
+                InspectorCount = s.Inspectors.Count(i => !i.IsVacant),
+                ChildrenCount = s.Children.Count(c => c.IsActive),
+            })
+            .ToListAsync();
+
+        return Ok(subdivisions);
+    }
+
+    [HttpPost("subdivisions")]
+    public async Task<IActionResult> CreateSubdivision([FromBody] CreateSubdivisionRequest request)
+    {
+        if (request.ParentId.HasValue)
+        {
+            var parent = await _db.Subdivisions.FindAsync(request.ParentId.Value);
+            if (parent == null)
+                return BadRequest("Батьківський підрозділ не знайдено");
+        }
+
+        var subdivision = new Subdivision
+        {
+            Name = request.Name,
+            Type = request.Type,
+            SortOrder = request.SortOrder,
+            ParentId = request.ParentId,
+            IsActive = true,
+        };
+
+        _db.Subdivisions.Add(subdivision);
+        await _db.SaveChangesAsync();
+        return Ok(new { id = subdivision.Id });
+    }
+
+    [HttpPut("subdivisions/{id}")]
+    public async Task<IActionResult> UpdateSubdivision(int id, [FromBody] UpdateSubdivisionRequest request)
+    {
+        var subdivision = await _db.Subdivisions.FindAsync(id);
+        if (subdivision == null) return NotFound();
+
+        subdivision.Name = request.Name;
+        subdivision.Type = request.Type;
+        subdivision.SortOrder = request.SortOrder;
+        subdivision.ParentId = request.ParentId;
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpDelete("subdivisions/{id}")]
+    public async Task<IActionResult> DeleteSubdivision(int id)
+    {
+        var subdivision = await _db.Subdivisions
+            .Include(s => s.Inspectors)
+            .Include(s => s.Children)
+            .FirstOrDefaultAsync(s => s.Id == id);
+        if (subdivision == null) return NotFound();
+
+        if (subdivision.Inspectors.Any())
+            return BadRequest($"Неможливо видалити: підрозділ має {subdivision.Inspectors.Count} інспектор(ів)");
+
+        if (subdivision.Children.Any(c => c.IsActive))
+            return BadRequest($"Неможливо видалити: підрозділ має {subdivision.Children.Count(c => c.IsActive)} дочірніх підрозділів");
+
+        subdivision.IsActive = false;
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
     // ─── DTOs ───
 
     public class CreateUserRequest
@@ -165,5 +251,21 @@ public class AdminController : ControllerBase
     public class ResetPasswordRequest
     {
         public string NewPassword { get; set; } = string.Empty;
+    }
+
+    public class CreateSubdivisionRequest
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Type { get; set; } = string.Empty;
+        public int SortOrder { get; set; }
+        public int? ParentId { get; set; }
+    }
+
+    public class UpdateSubdivisionRequest
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Type { get; set; } = string.Empty;
+        public int SortOrder { get; set; }
+        public int? ParentId { get; set; }
     }
 }

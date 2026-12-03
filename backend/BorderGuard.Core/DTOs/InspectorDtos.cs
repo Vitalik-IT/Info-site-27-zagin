@@ -20,6 +20,17 @@ public class InspectorDetailDto : InspectorListDto
 {
     public int? UserId { get; set; }
     public List<DriverLicenseDto> DriverLicenses { get; set; } = new();
+    public List<InspectorVehicleDto> Vehicles { get; set; } = new();
+}
+
+public class InspectorVehicleDto
+{
+    public int Id { get; set; }
+    public int VehicleId { get; set; }
+    public string Brand { get; set; } = string.Empty;
+    public string Model { get; set; } = string.Empty;
+    public string RegistrationNumber { get; set; } = string.Empty;
+    public string VehicleTypeName { get; set; } = string.Empty;
 }
 
 public class InspectorCreateDto
@@ -53,6 +64,61 @@ public class DriverLicenseDto
     public DateTime ObtainedDate { get; set; }
     public string Status { get; set; } = string.Empty;
     public DateTime? TrainingUntil { get; set; }
+}
+
+public class DriverLicenseCreateDto
+{
+    public string Category { get; set; } = string.Empty;
+    public DateTime ObtainedDate { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public DateTime? TrainingUntil { get; set; }
+}
+
+public class VehicleDto
+{
+    public int Id { get; set; }
+    public int SubdivisionId { get; set; }
+    public int VehicleTypeId { get; set; }
+    public string VehicleTypeName { get; set; } = string.Empty;
+    public string Brand { get; set; } = string.Empty;
+    public string Model { get; set; } = string.Empty;
+    public string RegistrationNumber { get; set; } = string.Empty;
+    public string Color { get; set; } = string.Empty;
+    public int? Year { get; set; }
+    public List<VehicleAssignedInspectorDto> AssignedInspectors { get; set; } = new();
+}
+
+public class VehicleAssignedInspectorDto
+{
+    public int InspectorVehicleId { get; set; }
+    public int InspectorId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+}
+
+public class VehicleCreateDto
+{
+    public int SubdivisionId { get; set; }
+    public int VehicleTypeId { get; set; }
+    public string Brand { get; set; } = string.Empty;
+    public string Model { get; set; } = string.Empty;
+    public string RegistrationNumber { get; set; } = string.Empty;
+    public string Color { get; set; } = string.Empty;
+    public int? Year { get; set; }
+}
+
+public class VehicleUpdateDto
+{
+    public int VehicleTypeId { get; set; }
+    public string Brand { get; set; } = string.Empty;
+    public string Model { get; set; } = string.Empty;
+    public string RegistrationNumber { get; set; } = string.Empty;
+    public string Color { get; set; } = string.Empty;
+    public int? Year { get; set; }
+}
+
+public class VehicleAssignDto
+{
+    public int InspectorId { get; set; }
 }
 
 public class PositionDto

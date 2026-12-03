@@ -1,0 +1,465 @@
+import { useState, useEffect } from 'react';
+import Header from '../components/layout/Header';
+import PageWrapper from '../components/layout/PageWrapper';
+import Modal from '../components/common/Modal';
+import { useAuthStore } from '../store/authStore';
+import { inspectorsApi } from '../api/inspectors';
+import type { InspectorDetail } from '../api/inspectors';
+import { activityResultsApi, articlesApi } from '../api/activityResults';
+import type { ActivityResultListItem, ArticleItem, ActivityResultCreateData } from '../api/activityResults';
+
+function formatDate(dateStr?: string): string {
+  if (!dateStr) return '---';
+  const d = new Date(dateStr);
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+
+function formatPeriod(start: string, end: string): string {
+  return `${formatDate(start)} — ${formatDate(end)}`;
+}
+
+const emptyActivityForm: Omit<ActivityResultCreateData, 'inspectorId' | 'subdivisionId'> = {
+  periodStart: '',
+  periodEnd: '',
+  receivedInfoCount: 0,
+  verifiedInfoCount: 0,
+  realizedInfoCount: 0,
+  nonRealizationReasons: '',
+  otherWork: '',
+  preventiveWork: '',
+  detentionResults: [],
+};
+
+export default function ProfilePage() {
+  const user = useAuthStore((s) => s.user);
+  const [inspector, setInspector] = useState<InspectorDetail | null>(null);
+  const [activities, setActivities] = useState<ActivityResultListItem[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  // Activity form state
+  const [showActivityModal, setShowActivityModal] = useState(false);
+  const [activityForm, setActivityForm] = useState(emptyActivityForm);
+  const [articles, setArticles] = useState<ArticleItem[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+
+  const fetchData = () => {
+    if (!user?.inspectorId) return;
+    setLoading(true);
+    Promise.all([
+      inspectorsApi.getById(user.inspectorId),
+      activityResultsApi.getAll({ inspectorId: user.inspectorId }),
+    ])
+      .then(([insp, acts]) => {
+        setInspector(insp);
+        setActivities(acts);
+      })
+      .catch((err) => console.error('Failed to load profile data', err))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { fetchData(); }, [user?.inspectorId]);
+
+  const openActivityForm = async () => {
+    setActivityForm({ ...emptyActivityForm, detentionResults: [] });
+    try {
+      const arts = await articlesApi.getAll();
+      setArticles(arts.filter(a => a.isActive));
+    } catch (err) {
+      console.error('Failed to load articles', err);
+    }
+    setShowActivityModal(true);
+  };
+
+  const handleAddDetention = () => {
+    if (articles.length === 0) return;
+    setActivityForm({
+      ...activityForm,
+      detentionResults: [...activityForm.detentionResults, { articleId: articles[0].id, count: 1 }],
+    });
+  };
+
+  const handleRemoveDetention = (idx: number) => {
+    setActivityForm({
+      ...activityForm,
+      detentionResults: activityForm.detentionResults.filter((_, i) => i !== idx),
+    });
+  };
+
+  const handleActivitySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inspector || !user?.subdivisionId) return;
+    setSubmitting(true);
+    try {
+      await activityResultsApi.create({
+        inspectorId: inspector.id,
+        subdivisionId: user.subdivisionId,
+        ...activityForm,
+      });
+      setShowActivityModal(false);
+      fetchData();
+    } catch (err) {
+      console.error('Failed to create activity result', err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!user) return null;
+
+  const cardClass = 'bg-bg-card border border-border-card rounded-xl p-6';
+  const headingClass = 'text-lg font-semibold text-text-primary mb-4';
+  const labelClass = 'text-text-secondary text-sm';
+  const valueClass = 'text-text-primary text-sm font-medium';
+  const inputClass = 'w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary focus:border-accent-green focus:outline-none';
+
+  return (
+    <PageWrapper pageName="personal">
+      <Header />
+      <main className="max-w-5xl mx-auto px-4 py-8">
+        <div className="mb-8">
+          <h2 className="text-3xl font-bold text-text-primary mb-2">
+            <span className="text-6xl font-bold text-text-secondary/10 mr-3">03</span>
+            Кабінет користувача
+          </h2>
+          <p className="text-text-secondary">Ваш профіль та дані</p>
+        </div>
+
+        {/* User profile card */}
+        <div className={`${cardClass} mb-6`}>
+          <h3 className={headingClass}>Профіль користувача</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <div className={labelClass}>Логін</div>
+              <div className={valueClass}>{user.login}</div>
+            </div>
+            <div>
+              <div className={labelClass}>Роль</div>
+              <div className={valueClass}>{user.role}</div>
+            </div>
+            <div>
+              <div className={labelClass}>Підрозділ</div>
+              <div className={valueClass}>{user.subdivisionName ?? '---'}</div>
+            </div>
+          </div>
+        </div>
+
+        {loading && (
+          <div className={`${cardClass} text-center text-text-secondary`}>
+            Завантаження даних інспектора...
+          </div>
+        )}
+
+        {!loading && !user.inspectorId && (
+          <div className={`${cardClass} text-center text-text-secondary`}>
+            Обліковий запис не прив'язаний до інспектора
+          </div>
+        )}
+
+        {!loading && inspector && (
+          <>
+            {/* Inspector details */}
+            <div className={`${cardClass} mb-6`}>
+              <h3 className={headingClass}>Дані інспектора</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <div className={labelClass}>ПІБ</div>
+                  <div className={valueClass}>
+                    {inspector.lastName} {inspector.firstName} {inspector.patronymic}
+                  </div>
+                </div>
+                <div>
+                  <div className={labelClass}>Звання</div>
+                  <div className={valueClass}>{inspector.militaryRank || '---'}</div>
+                </div>
+                <div>
+                  <div className={labelClass}>Посада</div>
+                  <div className={valueClass}>{inspector.positionTitle}</div>
+                </div>
+                <div>
+                  <div className={labelClass}>Підрозділ</div>
+                  <div className={valueClass}>{inspector.subdivisionName}</div>
+                </div>
+                <div>
+                  <div className={labelClass}>Дата призначення</div>
+                  <div className={valueClass}>{formatDate(inspector.appointmentDate)}</div>
+                </div>
+                <div>
+                  <div className={labelClass}>Статус</div>
+                  <div className={valueClass}>
+                    {inspector.isVacant
+                      ? <span className="text-accent-yellow">Вакантна</span>
+                      : <span className="text-accent-green">Зайнята</span>
+                    }
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Driver licenses */}
+            <div className={`${cardClass} mb-6`}>
+              <h3 className={headingClass}>Водійське посвідчення</h3>
+              {inspector.driverLicenses.length === 0 ? (
+                <p className="text-text-secondary text-sm">Немає категорій водійського посвідчення</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border-card text-text-secondary">
+                        <th className="text-left px-4 py-2 font-medium">Категорія</th>
+                        <th className="text-left px-4 py-2 font-medium">Дата отримання</th>
+                        <th className="text-left px-4 py-2 font-medium">Статус</th>
+                        <th className="text-left px-4 py-2 font-medium">Термін дії до</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {inspector.driverLicenses.map((dl) => (
+                        <tr key={dl.id} className="border-b border-border-card last:border-0">
+                          <td className="px-4 py-2 text-text-primary font-medium">{dl.category}</td>
+                          <td className="px-4 py-2 text-text-secondary">{formatDate(dl.obtainedDate)}</td>
+                          <td className="px-4 py-2 text-text-secondary">{dl.status}</td>
+                          <td className="px-4 py-2 text-text-secondary">{formatDate(dl.trainingUntil)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Assigned vehicles */}
+            <div className={`${cardClass} mb-6`}>
+              <h3 className={headingClass}>Закріплена техніка</h3>
+              {inspector.vehicles.length === 0 ? (
+                <p className="text-text-secondary text-sm">Немає закріпленої техніки</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border-card text-text-secondary">
+                        <th className="text-left px-4 py-2 font-medium">Тип</th>
+                        <th className="text-left px-4 py-2 font-medium">Марка / Модель</th>
+                        <th className="text-left px-4 py-2 font-medium">Реєстраційний номер</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {inspector.vehicles.map((v) => (
+                        <tr key={v.id} className="border-b border-border-card last:border-0">
+                          <td className="px-4 py-2 text-text-secondary">{v.vehicleTypeName}</td>
+                          <td className="px-4 py-2 text-text-primary font-medium">{v.brand} {v.model}</td>
+                          <td className="px-4 py-2 text-text-secondary">{v.registrationNumber}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Activity results */}
+            <div className={cardClass}>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold text-text-primary">Звіти службової діяльності</h3>
+                <button
+                  onClick={openActivityForm}
+                  className="px-4 py-2 bg-accent-green text-bg-primary text-sm font-semibold rounded-lg hover:bg-accent-green/90 transition-colors"
+                >
+                  + Додати звіт
+                </button>
+              </div>
+              {activities.length === 0 ? (
+                <p className="text-text-secondary text-sm">Немає звітів службової діяльності</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border-card text-text-secondary">
+                        <th className="text-left px-4 py-2 font-medium">Період</th>
+                        <th className="text-left px-4 py-2 font-medium">Отримано</th>
+                        <th className="text-left px-4 py-2 font-medium">Перевірено</th>
+                        <th className="text-left px-4 py-2 font-medium">Реалізовано</th>
+                        <th className="text-left px-4 py-2 font-medium">Затримань</th>
+                        <th className="text-left px-4 py-2 font-medium">Оновлено</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activities.map((a) => (
+                        <tr key={a.id} className="border-b border-border-card last:border-0 hover:bg-bg-primary/50">
+                          <td className="px-4 py-2 text-text-primary">{formatPeriod(a.periodStart, a.periodEnd)}</td>
+                          <td className="px-4 py-2 text-text-secondary">{a.receivedInfoCount}</td>
+                          <td className="px-4 py-2 text-text-secondary">{a.verifiedInfoCount}</td>
+                          <td className="px-4 py-2 text-text-secondary">{a.realizedInfoCount}</td>
+                          <td className="px-4 py-2 text-text-secondary">{a.totalDetentions}</td>
+                          <td className="px-4 py-2 text-text-secondary">{formatDate(a.updatedAt)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* Activity Result Create Modal */}
+        <Modal isOpen={showActivityModal} onClose={() => setShowActivityModal(false)} title="Новий звіт службової діяльності">
+          <form onSubmit={handleActivitySubmit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm text-text-secondary mb-1">Період з</label>
+                <input
+                  type="date"
+                  value={activityForm.periodStart}
+                  onChange={(e) => setActivityForm({ ...activityForm, periodStart: e.target.value })}
+                  className={inputClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-text-secondary mb-1">Період по</label>
+                <input
+                  type="date"
+                  value={activityForm.periodEnd}
+                  onChange={(e) => setActivityForm({ ...activityForm, periodEnd: e.target.value })}
+                  className={inputClass}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-sm text-text-secondary mb-1">Отримано інформацій</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={activityForm.receivedInfoCount}
+                  onChange={(e) => setActivityForm({ ...activityForm, receivedInfoCount: Number(e.target.value) })}
+                  className={inputClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-text-secondary mb-1">Перевірено</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={activityForm.verifiedInfoCount}
+                  onChange={(e) => setActivityForm({ ...activityForm, verifiedInfoCount: Number(e.target.value) })}
+                  className={inputClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-text-secondary mb-1">Реалізовано</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={activityForm.realizedInfoCount}
+                  onChange={(e) => setActivityForm({ ...activityForm, realizedInfoCount: Number(e.target.value) })}
+                  className={inputClass}
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm text-text-secondary mb-1">Причини нереалізації</label>
+              <textarea
+                value={activityForm.nonRealizationReasons}
+                onChange={(e) => setActivityForm({ ...activityForm, nonRealizationReasons: e.target.value })}
+                className={inputClass + ' resize-none'}
+                rows={2}
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm text-text-secondary mb-1">Профілактична робота</label>
+              <textarea
+                value={activityForm.preventiveWork}
+                onChange={(e) => setActivityForm({ ...activityForm, preventiveWork: e.target.value })}
+                className={inputClass + ' resize-none'}
+                rows={2}
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm text-text-secondary mb-1">Інша робота</label>
+              <textarea
+                value={activityForm.otherWork}
+                onChange={(e) => setActivityForm({ ...activityForm, otherWork: e.target.value })}
+                className={inputClass + ' resize-none'}
+                rows={2}
+              />
+            </div>
+
+            {/* Detention results */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-sm text-text-secondary">Затримання за статтями</label>
+                <button
+                  type="button"
+                  onClick={handleAddDetention}
+                  className="text-xs text-accent-green hover:underline"
+                >
+                  + Додати статтю
+                </button>
+              </div>
+              {activityForm.detentionResults.length === 0 && (
+                <p className="text-xs text-text-secondary">Немає затримань</p>
+              )}
+              <div className="space-y-2">
+                {activityForm.detentionResults.map((det, idx) => (
+                  <div key={idx} className="flex items-center gap-2 bg-bg-primary border border-border-card rounded-lg p-2">
+                    <select
+                      value={det.articleId}
+                      onChange={(e) => {
+                        const updated = [...activityForm.detentionResults];
+                        updated[idx] = { ...updated[idx], articleId: Number(e.target.value) };
+                        setActivityForm({ ...activityForm, detentionResults: updated });
+                      }}
+                      className={inputClass + ' text-sm flex-1'}
+                    >
+                      {articles.map((art) => (
+                        <option key={art.id} value={art.id}>
+                          {art.code} — {art.description}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min={1}
+                      value={det.count}
+                      onChange={(e) => {
+                        const updated = [...activityForm.detentionResults];
+                        updated[idx] = { ...updated[idx], count: Number(e.target.value) };
+                        setActivityForm({ ...activityForm, detentionResults: updated });
+                      }}
+                      className={inputClass + ' text-sm w-20'}
+                      placeholder="К-ть"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveDetention(idx)}
+                      className="text-accent-red hover:underline text-xs whitespace-nowrap"
+                    >
+                      Видалити
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-2 bg-accent-green text-bg-primary font-semibold rounded-lg hover:bg-accent-green/90 transition-colors disabled:opacity-50"
+            >
+              {submitting ? 'Збереження...' : 'Зберегти звіт'}
+            </button>
+          </form>
+        </Modal>
+      </main>
+    </PageWrapper>
+  );
+}

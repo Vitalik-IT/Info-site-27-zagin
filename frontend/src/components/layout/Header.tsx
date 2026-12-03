@@ -64,9 +64,9 @@ export default function Header() {
         <div className="flex items-center gap-4">
           {isAuthenticated && user && (
             <>
-              <span className="text-sm text-text-secondary hidden sm:inline">
+              <Link to="/profile" className="text-sm text-text-secondary hidden sm:inline hover:text-accent-green transition-colors">
                 {user.login} ({user.role})
-              </span>
+              </Link>
               <button
                 onClick={handleLogout}
                 className="text-sm text-text-secondary hover:text-accent-red transition-colors hidden md:inline"

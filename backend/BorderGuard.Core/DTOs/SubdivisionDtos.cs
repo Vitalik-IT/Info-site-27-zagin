@@ -7,9 +7,11 @@ public class SubdivisionListDto
     public string Type { get; set; } = string.Empty;
     public int SortOrder { get; set; }
     public bool IsActive { get; set; }
+    public int? ParentId { get; set; }
     public int InspectorCount { get; set; }
     public int VacantCount { get; set; }
     public List<StaffingDto> Staffings { get; set; } = new();
+    public List<SubdivisionListDto> Children { get; set; } = new();
 }
 
 public class SubdivisionDetailDto
@@ -19,8 +21,12 @@ public class SubdivisionDetailDto
     public string Type { get; set; } = string.Empty;
     public int SortOrder { get; set; }
     public bool IsActive { get; set; }
+    public int? ParentId { get; set; }
+    public string? ParentName { get; set; }
+    public List<SubdivisionListDto> Children { get; set; } = new();
     public List<InspectorListDto> Inspectors { get; set; } = new();
     public List<StaffingDto> Staffings { get; set; } = new();
+    public List<VehicleDto> Vehicles { get; set; } = new();
 }
 
 public class SubdivisionCreateDto
@@ -28,6 +34,7 @@ public class SubdivisionCreateDto
     public string Name { get; set; } = string.Empty;
     public string Type { get; set; } = string.Empty;
     public int SortOrder { get; set; }
+    public int? ParentId { get; set; }
 }
 
 public class SubdivisionUpdateDto
@@ -36,6 +43,7 @@ public class SubdivisionUpdateDto
     public string Type { get; set; } = string.Empty;
     public int SortOrder { get; set; }
     public bool IsActive { get; set; }
+    public int? ParentId { get; set; }
 }
 
 public class StaffingDto

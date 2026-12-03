@@ -1,5 +1,4 @@
 import apiClient from './client';
-import type { Subdivision } from '../types';
 
 export interface SubdivisionListItem {
   id: number;
@@ -7,9 +6,24 @@ export interface SubdivisionListItem {
   type: string;
   sortOrder: number;
   isActive: boolean;
+  parentId: number | null;
   inspectorCount: number;
   vacantCount: number;
   staffings: { id: number; resourceType: string; authorized: number; actual: number; percentage: number }[];
+  children: SubdivisionListItem[];
+}
+
+export interface SubdivisionVehicle {
+  id: number;
+  subdivisionId: number;
+  vehicleTypeId: number;
+  vehicleTypeName: string;
+  brand: string;
+  model: string;
+  registrationNumber: string;
+  color: string;
+  year: number | null;
+  assignedInspectors: { inspectorVehicleId: number; inspectorId: number; fullName: string }[];
 }
 
 export interface SubdivisionDetail {
@@ -18,8 +32,12 @@ export interface SubdivisionDetail {
   type: string;
   sortOrder: number;
   isActive: boolean;
+  parentId: number | null;
+  parentName: string | null;
+  children: SubdivisionListItem[];
   inspectors: InspectorListItem[];
   staffings: { id: number; resourceType: string; authorized: number; actual: number; percentage: number }[];
+  vehicles: SubdivisionVehicle[];
 }
 
 export interface InspectorListItem {
@@ -48,12 +66,12 @@ export const subdivisionsApi = {
     return response.data;
   },
 
-  create: async (data: Pick<Subdivision, 'name' | 'type' | 'sortOrder'>): Promise<{ id: number }> => {
+  create: async (data: { name: string; type: string; sortOrder: number; parentId?: number | null }): Promise<{ id: number }> => {
     const response = await apiClient.post<{ id: number }>('/subdivisions', data);
     return response.data;
   },
 
-  update: async (id: number, data: { name: string; type: string; sortOrder: number; isActive: boolean }): Promise<void> => {
+  update: async (id: number, data: { name: string; type: string; sortOrder: number; isActive: boolean; parentId?: number | null }): Promise<void> => {
     await apiClient.put(`/subdivisions/${id}`, data);
   },
 

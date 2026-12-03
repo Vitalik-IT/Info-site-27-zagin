@@ -57,7 +57,11 @@ public class AppDbContext : DbContext
         {
             e.HasKey(s => s.Id);
             e.Property(s => s.Name).HasMaxLength(200).IsRequired();
-            e.Property(s => s.Type).HasMaxLength(10).IsRequired();
+            e.Property(s => s.Type).HasMaxLength(10);
+            e.HasOne(s => s.Parent)
+                .WithMany(s => s.Children)
+                .HasForeignKey(s => s.ParentId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         // Position
@@ -103,6 +107,7 @@ public class AppDbContext : DbContext
             e.Property(v => v.Brand).HasMaxLength(100);
             e.Property(v => v.Model).HasMaxLength(100);
             e.Property(v => v.RegistrationNumber).HasMaxLength(50);
+            e.Property(v => v.Color).HasMaxLength(50);
             e.HasOne(v => v.Subdivision).WithMany(s => s.Vehicles).HasForeignKey(v => v.SubdivisionId);
             e.HasOne(v => v.VehicleType).WithMany(t => t.Vehicles).HasForeignKey(v => v.VehicleTypeId);
         });

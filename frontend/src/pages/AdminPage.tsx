@@ -1,13 +1,15 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, Fragment } from 'react';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
 import { adminApi } from '../api/admin';
-import type { UserItem, RoleItem, AuditLogItem, PageBackgroundItem } from '../api/admin';
+import type { UserItem, RoleItem, AuditLogItem, PageBackgroundItem, AdminSubdivisionItem } from '../api/admin';
 import { subdivisionsApi } from '../api/subdivisions';
 import type { SubdivisionListItem } from '../api/subdivisions';
+import { staffingApi } from '../api/staffing';
+import type { StaffingItem } from '../api/staffing';
 
-type Tab = 'users' | 'audit' | 'backgrounds';
+type Tab = 'users' | 'audit' | 'backgrounds' | 'subdivisions';
 
 const PAGE_NAME_OPTIONS = [
   { value: 'home', label: 'Головна (home)' },
@@ -30,6 +32,7 @@ export default function AdminPage() {
   // --- Shared reference data ---
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [subdivisions, setSubdivisions] = useState<SubdivisionListItem[]>([]);
+  const [allSubdivisions, setAllSubdivisions] = useState<AdminSubdivisionItem[]>([]);
 
   // --- Users tab ---
   const [users, setUsers] = useState<UserItem[]>([]);
@@ -61,10 +64,26 @@ export default function AdminPage() {
   const [uploadPageName, setUploadPageName] = useState('home');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
 
+  // --- Subdivisions tab ---
+  const [adminSubdivisions, setAdminSubdivisions] = useState<AdminSubdivisionItem[]>([]);
+  const [showAddSub, setShowAddSub] = useState(false);
+  const [showEditSub, setShowEditSub] = useState(false);
+  const [editingSub, setEditingSub] = useState<AdminSubdivisionItem | null>(null);
+  const [subName, setSubName] = useState('');
+  const [subType, setSubType] = useState('А');
+  const [subSortOrder, setSubSortOrder] = useState(1);
+  const [subParentId, setSubParentId] = useState<number | null>(null);
+
+  // --- Staffing modal ---
+  const [showStaffingModal, setShowStaffingModal] = useState(false);
+  const [staffingSubName, setStaffingSubName] = useState('');
+  const [staffingEdits, setStaffingEdits] = useState<StaffingItem[]>([]);
+
   // Load reference data once
   useEffect(() => {
     adminApi.getRoles().then(setRoles).catch((e) => console.error('Failed to fetch roles', e));
     subdivisionsApi.getAll().then(setSubdivisions).catch((e) => console.error('Failed to fetch subdivisions', e));
+    adminApi.getSubdivisions().then(setAllSubdivisions).catch((e) => console.error('Failed to fetch all subdivisions', e));
   }, []);
 
   // Set default role when roles load
@@ -86,6 +105,9 @@ export default function AdminPage() {
       } else if (activeTab === 'backgrounds') {
         const data = await adminApi.getBackgrounds();
         setBackgrounds(data);
+      } else if (activeTab === 'subdivisions') {
+        const data = await adminApi.getSubdivisions();
+        setAdminSubdivisions(data);
       }
     } catch (err) {
       console.error('Failed to fetch tab data', err);
@@ -202,10 +224,119 @@ export default function AdminPage() {
     }
   };
 
+  // --- Subdivision actions ---
+  const vpsList = adminSubdivisions.filter(s => s.parentId === null);
+
+  const openAddVps = () => {
+    setSubName('');
+    setSubType('А');
+    setSubSortOrder(vpsList.length + 1);
+    setSubParentId(null);
+    setEditingSub(null);
+    setShowAddSub(true);
+  };
+
+  const openAddVips = () => {
+    setSubName('');
+    setSubType('');
+    setSubSortOrder(1);
+    setSubParentId(vpsList.length > 0 ? vpsList[0].id : null);
+    setEditingSub(null);
+    setShowAddSub(true);
+  };
+
+  const openEditSub = (sub: AdminSubdivisionItem) => {
+    setEditingSub(sub);
+    setSubName(sub.name);
+    setSubType(sub.type);
+    setSubSortOrder(sub.sortOrder);
+    setSubParentId(sub.parentId);
+    setShowEditSub(true);
+  };
+
+  const handleAddSub = async () => {
+    try {
+      await adminApi.createSubdivision({
+        name: subName,
+        type: subType,
+        sortOrder: subSortOrder,
+        parentId: subParentId,
+      });
+      setShowAddSub(false);
+      fetchTabData();
+      // Also refresh shared subdivisions reference
+      subdivisionsApi.getAll().then(setSubdivisions).catch(() => {});
+      adminApi.getSubdivisions().then(setAllSubdivisions).catch(() => {});
+    } catch (err) {
+      console.error('Failed to create subdivision', err);
+    }
+  };
+
+  const handleEditSub = async () => {
+    if (!editingSub) return;
+    try {
+      await adminApi.updateSubdivision(editingSub.id, {
+        name: subName,
+        type: subType,
+        sortOrder: subSortOrder,
+        parentId: subParentId,
+      });
+      setShowEditSub(false);
+      setEditingSub(null);
+      fetchTabData();
+      subdivisionsApi.getAll().then(setSubdivisions).catch(() => {});
+      adminApi.getSubdivisions().then(setAllSubdivisions).catch(() => {});
+    } catch (err) {
+      console.error('Failed to update subdivision', err);
+    }
+  };
+
+  const handleDeleteSub = async (sub: AdminSubdivisionItem) => {
+    if (sub.inspectorCount > 0) {
+      window.alert(`Неможливо видалити "${sub.name}": має ${sub.inspectorCount} інспектор(ів). Спочатку перемістіть або видаліть інспекторів.`);
+      return;
+    }
+    if (sub.childrenCount > 0) {
+      window.alert(`Неможливо видалити "${sub.name}": має ${sub.childrenCount} дочірніх підрозділів. Спочатку видаліть їх.`);
+      return;
+    }
+    if (!window.confirm(`Видалити підрозділ "${sub.name}"?`)) return;
+    try {
+      await adminApi.deleteSubdivision(sub.id);
+      fetchTabData();
+      subdivisionsApi.getAll().then(setSubdivisions).catch(() => {});
+      adminApi.getSubdivisions().then(setAllSubdivisions).catch(() => {});
+    } catch (err) {
+      console.error('Failed to delete subdivision', err);
+    }
+  };
+
+  // --- Staffing actions ---
+  const openStaffing = async (sub: AdminSubdivisionItem) => {
+    try {
+      const data = await staffingApi.getBySubdivision(sub.id);
+      setStaffingEdits(data);
+      setStaffingSubName(sub.name);
+      setShowStaffingModal(true);
+    } catch (err) {
+      console.error('Failed to load staffing', err);
+    }
+  };
+
+  const handleStaffingSave = async () => {
+    try {
+      await Promise.all(staffingEdits.map(st => staffingApi.update(st.id, { authorized: st.authorized, actual: st.actual })));
+      setShowStaffingModal(false);
+    } catch (err) {
+      console.error('Failed to save staffing', err);
+    }
+  };
+
   const tabs: { key: Tab; label: string }[] = [
     { key: 'users', label: 'Користувачі' },
     { key: 'audit', label: 'Журнал дій' },
     { key: 'backgrounds', label: 'Фони сторінок' },
+    { key: 'subdivisions', label: 'Підрозділи' },
   ];
 
   const inputClass =
@@ -467,6 +598,112 @@ export default function AdminPage() {
                 </div>
               </div>
             )}
+
+            {/* ===== SUBDIVISIONS TAB ===== */}
+            {activeTab === 'subdivisions' && (
+              <div>
+                <div className="mb-4 flex flex-wrap gap-2">
+                  <button onClick={openAddVps} className={btnPrimary}>
+                    + Додати ВПС
+                  </button>
+                  <button onClick={openAddVips} className={btnSecondary}>
+                    + Додати ВІПС
+                  </button>
+                </div>
+
+                <div className="bg-bg-card border border-border-card rounded-xl overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-border-card text-text-secondary">
+                          <th className="text-left px-5 py-3 font-medium">Назва</th>
+                          <th className="text-left px-5 py-3 font-medium">Тип</th>
+                          <th className="text-left px-5 py-3 font-medium">Рівень</th>
+                          <th className="text-left px-5 py-3 font-medium">Батьківський</th>
+                          <th className="text-left px-5 py-3 font-medium">Інспекторів</th>
+                          <th className="text-left px-5 py-3 font-medium">Дії</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {vpsList.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="p-8 text-center text-text-secondary">
+                              Немає підрозділів
+                            </td>
+                          </tr>
+                        ) : (
+                          vpsList.map((vps) => {
+                            const children = adminSubdivisions.filter(s => s.parentId === vps.id);
+                            return (
+                              <Fragment key={vps.id}>
+                                <tr className="border-b border-border-card bg-bg-primary/30">
+                                  <td className="px-5 py-3 text-text-primary font-semibold">{vps.name}</td>
+                                  <td className="px-5 py-3">
+                                    <span className="px-2 py-0.5 text-xs rounded bg-accent-green/20 text-accent-green">
+                                      Тип {vps.type}
+                                    </span>
+                                  </td>
+                                  <td className="px-5 py-3 text-text-secondary">ВПС</td>
+                                  <td className="px-5 py-3 text-text-secondary">---</td>
+                                  <td className="px-5 py-3 text-text-secondary">{vps.inspectorCount}</td>
+                                  <td className="px-5 py-3">
+                                    <div className="flex flex-wrap gap-2">
+                                      <button
+                                        onClick={() => openEditSub(vps)}
+                                        className="text-xs text-accent-green hover:underline"
+                                      >
+                                        Редагувати
+                                      </button>
+                                      <button
+                                        onClick={() => handleDeleteSub(vps)}
+                                        className="text-xs text-accent-red hover:underline"
+                                      >
+                                        Видалити
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                                {children.map((child) => (
+                                  <tr key={child.id} className="border-b border-border-card last:border-0 hover:bg-bg-primary/50">
+                                    <td className="px-5 py-3 text-text-primary pl-10">{child.name}</td>
+                                    <td className="px-5 py-3 text-text-secondary">---</td>
+                                    <td className="px-5 py-3 text-text-secondary">ВІПС</td>
+                                    <td className="px-5 py-3 text-text-secondary">{child.parentName}</td>
+                                    <td className="px-5 py-3 text-text-secondary">{child.inspectorCount}</td>
+                                    <td className="px-5 py-3">
+                                      <div className="flex flex-wrap gap-2">
+                                        <button
+                                          onClick={() => openStaffing(child)}
+                                          className="text-xs text-accent-yellow hover:underline"
+                                        >
+                                          Укомплектованість
+                                        </button>
+                                        <button
+                                          onClick={() => openEditSub(child)}
+                                          className="text-xs text-accent-green hover:underline"
+                                        >
+                                          Редагувати
+                                        </button>
+                                        <button
+                                          onClick={() => handleDeleteSub(child)}
+                                          className="text-xs text-accent-red hover:underline"
+                                        >
+                                          Видалити
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </Fragment>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
           </>
         )}
 
@@ -517,11 +754,21 @@ export default function AdminPage() {
                 className={inputClass}
               >
                 <option value="">Не вказано</option>
-                {subdivisions.map((sub) => (
-                  <option key={sub.id} value={sub.id}>
-                    {sub.name}
-                  </option>
-                ))}
+                {allSubdivisions.filter(s => s.parentId === null).map((vps) => {
+                  const children = allSubdivisions.filter(s => s.parentId === vps.id);
+                  return (
+                    <Fragment key={vps.id}>
+                      <option value={vps.id} style={{ fontWeight: 'bold' }}>
+                        {vps.name}
+                      </option>
+                      {children.map((child) => (
+                        <option key={child.id} value={child.id}>
+                          {'— ' + child.name}
+                        </option>
+                      ))}
+                    </Fragment>
+                  );
+                })}
               </select>
             </div>
             <div className="flex justify-end gap-3 pt-2">
@@ -582,11 +829,21 @@ export default function AdminPage() {
                 className={inputClass}
               >
                 <option value="">Не вказано</option>
-                {subdivisions.map((sub) => (
-                  <option key={sub.id} value={sub.id}>
-                    {sub.name}
-                  </option>
-                ))}
+                {allSubdivisions.filter(s => s.parentId === null).map((vps) => {
+                  const children = allSubdivisions.filter(s => s.parentId === vps.id);
+                  return (
+                    <Fragment key={vps.id}>
+                      <option value={vps.id} style={{ fontWeight: 'bold' }}>
+                        {vps.name}
+                      </option>
+                      {children.map((child) => (
+                        <option key={child.id} value={child.id}>
+                          {'— ' + child.name}
+                        </option>
+                      ))}
+                    </Fragment>
+                  );
+                })}
               </select>
             </div>
             <div className="flex justify-end gap-3 pt-2">
@@ -700,6 +957,209 @@ export default function AdminPage() {
                 className={`${btnPrimary} disabled:opacity-50`}
               >
                 Завантажити
+              </button>
+            </div>
+          </div>
+        </Modal>
+
+        {/* ===== ADD SUBDIVISION MODAL ===== */}
+        <Modal
+          isOpen={showAddSub}
+          onClose={() => setShowAddSub(false)}
+          title={subParentId ? 'Додати ВІПС' : 'Додати ВПС'}
+        >
+          <div className="space-y-4">
+            <div>
+              <label className={labelClass}>Назва</label>
+              <input
+                type="text"
+                value={subName}
+                onChange={(e) => setSubName(e.target.value)}
+                className={inputClass}
+                placeholder={subParentId ? 'ВІПС "Назва"' : 'ВПС "Назва"'}
+              />
+            </div>
+            {!subParentId && (
+              <div>
+                <label className={labelClass}>Тип</label>
+                <select
+                  value={subType}
+                  onChange={(e) => setSubType(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="А">А</option>
+                  <option value="Б">Б</option>
+                </select>
+              </div>
+            )}
+            {subParentId !== null && (
+              <div>
+                <label className={labelClass}>Батьківський ВПС</label>
+                <select
+                  value={subParentId ?? ''}
+                  onChange={(e) => setSubParentId(e.target.value === '' ? null : Number(e.target.value))}
+                  className={inputClass}
+                >
+                  {vpsList.map((vps) => (
+                    <option key={vps.id} value={vps.id}>
+                      {vps.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div>
+              <label className={labelClass}>Порядок сортування</label>
+              <input
+                type="number"
+                value={subSortOrder}
+                onChange={(e) => setSubSortOrder(Number(e.target.value))}
+                className={inputClass}
+                min={1}
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button onClick={() => setShowAddSub(false)} className={btnSecondary}>
+                Скасувати
+              </button>
+              <button
+                onClick={handleAddSub}
+                disabled={!subName}
+                className={`${btnPrimary} disabled:opacity-50`}
+              >
+                Створити
+              </button>
+            </div>
+          </div>
+        </Modal>
+
+        {/* ===== EDIT SUBDIVISION MODAL ===== */}
+        <Modal
+          isOpen={showEditSub}
+          onClose={() => {
+            setShowEditSub(false);
+            setEditingSub(null);
+          }}
+          title="Редагувати підрозділ"
+        >
+          <div className="space-y-4">
+            <div>
+              <label className={labelClass}>Назва</label>
+              <input
+                type="text"
+                value={subName}
+                onChange={(e) => setSubName(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            {editingSub?.parentId === null && (
+              <div>
+                <label className={labelClass}>Тип</label>
+                <select
+                  value={subType}
+                  onChange={(e) => setSubType(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="А">А</option>
+                  <option value="Б">Б</option>
+                </select>
+              </div>
+            )}
+            {editingSub?.parentId !== null && (
+              <div>
+                <label className={labelClass}>Батьківський ВПС</label>
+                <select
+                  value={subParentId ?? ''}
+                  onChange={(e) => setSubParentId(e.target.value === '' ? null : Number(e.target.value))}
+                  className={inputClass}
+                >
+                  {vpsList.map((vps) => (
+                    <option key={vps.id} value={vps.id}>
+                      {vps.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div>
+              <label className={labelClass}>Порядок сортування</label>
+              <input
+                type="number"
+                value={subSortOrder}
+                onChange={(e) => setSubSortOrder(Number(e.target.value))}
+                className={inputClass}
+                min={1}
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                onClick={() => {
+                  setShowEditSub(false);
+                  setEditingSub(null);
+                }}
+                className={btnSecondary}
+              >
+                Скасувати
+              </button>
+              <button
+                onClick={handleEditSub}
+                disabled={!subName}
+                className={`${btnPrimary} disabled:opacity-50`}
+              >
+                Зберегти
+              </button>
+            </div>
+          </div>
+        </Modal>
+
+        {/* ===== STAFFING MODAL ===== */}
+        <Modal
+          isOpen={showStaffingModal}
+          onClose={() => setShowStaffingModal(false)}
+          title={`Укомплектованість: ${staffingSubName}`}
+        >
+          <div className="space-y-4">
+            {staffingEdits.map((st, idx) => (
+              <div key={st.id} className="bg-bg-primary border border-border-card rounded-lg p-3">
+                <div className="text-sm font-medium text-text-primary mb-2">{st.resourceType}</div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelClass}>За штатом</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={st.authorized}
+                      onChange={(e) => {
+                        const updated = [...staffingEdits];
+                        updated[idx] = { ...updated[idx], authorized: Number(e.target.value) };
+                        setStaffingEdits(updated);
+                      }}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Фактично</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={st.actual}
+                      onChange={(e) => {
+                        const updated = [...staffingEdits];
+                        updated[idx] = { ...updated[idx], actual: Number(e.target.value) };
+                        setStaffingEdits(updated);
+                      }}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
+            <div className="flex justify-end gap-3 pt-2">
+              <button onClick={() => setShowStaffingModal(false)} className={btnSecondary}>
+                Скасувати
+              </button>
+              <button onClick={handleStaffingSave} className={btnPrimary}>
+                Зберегти
               </button>
             </div>
           </div>

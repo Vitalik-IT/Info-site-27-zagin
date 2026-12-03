@@ -58,6 +58,7 @@ public class InspectorsController : ControllerBase
             .Include(i => i.Position)
             .Include(i => i.Subdivision)
             .Include(i => i.DriverLicenses)
+            .Include(i => i.InspectorVehicles).ThenInclude(iv => iv.Vehicle).ThenInclude(v => v.VehicleType)
             .Where(i => i.Id == id)
             .Select(i => new InspectorDetailDto
             {
@@ -80,6 +81,15 @@ public class InspectorsController : ControllerBase
                     ObtainedDate = d.ObtainedDate,
                     Status = d.Status,
                     TrainingUntil = d.TrainingUntil
+                }).ToList(),
+                Vehicles = i.InspectorVehicles.Select(iv => new InspectorVehicleDto
+                {
+                    Id = iv.Id,
+                    VehicleId = iv.VehicleId,
+                    Brand = iv.Vehicle.Brand,
+                    Model = iv.Vehicle.Model,
+                    RegistrationNumber = iv.Vehicle.RegistrationNumber,
+                    VehicleTypeName = iv.Vehicle.VehicleType.Name
                 }).ToList()
             })
             .FirstOrDefaultAsync();
@@ -102,7 +112,9 @@ public class InspectorsController : ControllerBase
             LastName = dto.LastName,
             FirstName = dto.FirstName,
             Patronymic = dto.Patronymic,
-            AppointmentDate = dto.AppointmentDate,
+            AppointmentDate = dto.AppointmentDate.HasValue
+                ? DateTime.SpecifyKind(dto.AppointmentDate.Value, DateTimeKind.Utc)
+                : null,
             IsVacant = dto.IsVacant
         };
 
@@ -126,7 +138,9 @@ public class InspectorsController : ControllerBase
         inspector.LastName = dto.LastName;
         inspector.FirstName = dto.FirstName;
         inspector.Patronymic = dto.Patronymic;
-        inspector.AppointmentDate = dto.AppointmentDate;
+        inspector.AppointmentDate = dto.AppointmentDate.HasValue
+            ? DateTime.SpecifyKind(dto.AppointmentDate.Value, DateTimeKind.Utc)
+            : null;
         inspector.IsVacant = dto.IsVacant;
 
         await _context.SaveChangesAsync();
@@ -142,6 +156,44 @@ public class InspectorsController : ControllerBase
             return NotFound();
 
         _context.Inspectors.Remove(inspector);
+        await _context.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [Authorize(Policy = "ChiefOrAdmin")]
+    [HttpPost("{id}/driver-licenses")]
+    public async Task<IActionResult> AddDriverLicense(int id, [FromBody] DriverLicenseCreateDto dto)
+    {
+        var inspector = await _context.Inspectors.FindAsync(id);
+        if (inspector == null)
+            return NotFound();
+
+        var license = new DriverLicense
+        {
+            InspectorId = id,
+            Category = dto.Category,
+            ObtainedDate = DateTime.SpecifyKind(dto.ObtainedDate, DateTimeKind.Utc),
+            Status = dto.Status,
+            TrainingUntil = dto.TrainingUntil.HasValue
+                ? DateTime.SpecifyKind(dto.TrainingUntil.Value, DateTimeKind.Utc)
+                : null
+        };
+
+        _context.DriverLicenses.Add(license);
+        await _context.SaveChangesAsync();
+        return Ok(new { license.Id });
+    }
+
+    [Authorize(Policy = "ChiefOrAdmin")]
+    [HttpDelete("{id}/driver-licenses/{licenseId}")]
+    public async Task<IActionResult> RemoveDriverLicense(int id, int licenseId)
+    {
+        var license = await _context.DriverLicenses
+            .FirstOrDefaultAsync(d => d.Id == licenseId && d.InspectorId == id);
+        if (license == null)
+            return NotFound();
+
+        _context.DriverLicenses.Remove(license);
         await _context.SaveChangesAsync();
         return NoContent();
     }

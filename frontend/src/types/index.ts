@@ -5,6 +5,7 @@ export interface User {
   roleId: number;
   subdivisionId?: number;
   subdivisionName?: string;
+  inspectorId?: number;
 }
 
 export interface Role {

@@ -20,4 +20,5 @@ public class UserDto
     public int RoleId { get; set; }
     public int? SubdivisionId { get; set; }
     public string? SubdivisionName { get; set; }
+    public int? InspectorId { get; set; }
 }
