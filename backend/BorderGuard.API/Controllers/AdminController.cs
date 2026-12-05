@@ -22,6 +22,7 @@ public class AdminController : ControllerBase
         var users = await _db.Users
             .Include(u => u.Role)
             .Include(u => u.Subdivision)
+            .Include(u => u.Inspector)
             .OrderBy(u => u.Id)
             .Select(u => new
             {
@@ -31,6 +32,8 @@ public class AdminController : ControllerBase
                 RoleName = u.Role.Name,
                 SubdivisionId = u.SubdivisionId,
                 SubdivisionName = u.Subdivision != null ? u.Subdivision.Name : null,
+                InspectorId = u.Inspector != null ? (int?)u.Inspector.Id : null,
+                InspectorName = u.Inspector != null ? $"{u.Inspector.LastName} {u.Inspector.FirstName} {u.Inspector.Patronymic}".Trim() : null,
                 u.IsActive,
             })
             .ToListAsync();
@@ -55,6 +58,18 @@ public class AdminController : ControllerBase
 
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
+
+        // Link inspector to user if specified
+        if (request.InspectorId.HasValue)
+        {
+            var inspector = await _db.Inspectors.FindAsync(request.InspectorId.Value);
+            if (inspector != null)
+            {
+                inspector.UserId = user.Id;
+                await _db.SaveChangesAsync();
+            }
+        }
+
         return Ok(new { id = user.Id });
     }
 
@@ -67,6 +82,24 @@ public class AdminController : ControllerBase
         user.Login = request.Login;
         user.RoleId = request.RoleId;
         user.SubdivisionId = request.SubdivisionId;
+
+        // Unlink old inspector
+        var oldInspector = await _db.Inspectors.FirstOrDefaultAsync(i => i.UserId == id);
+        if (oldInspector != null && oldInspector.Id != request.InspectorId)
+        {
+            oldInspector.UserId = null;
+        }
+
+        // Link new inspector
+        if (request.InspectorId.HasValue)
+        {
+            var newInspector = await _db.Inspectors.FindAsync(request.InspectorId.Value);
+            if (newInspector != null)
+            {
+                newInspector.UserId = user.Id;
+            }
+        }
+
         await _db.SaveChangesAsync();
         return NoContent();
     }
@@ -143,6 +176,29 @@ public class AdminController : ControllerBase
             .ToListAsync();
 
         return Ok(new { items, total, page, pageSize });
+    }
+
+    // ─── Inspectors (for user linking) ───
+
+    [HttpGet("inspectors")]
+    public async Task<IActionResult> GetInspectorsForLinking()
+    {
+        var inspectors = await _db.Inspectors
+            .Include(i => i.Subdivision)
+            .Include(i => i.Position)
+            .Where(i => !i.IsVacant)
+            .OrderBy(i => i.LastName)
+            .Select(i => new
+            {
+                i.Id,
+                FullName = $"{i.LastName} {i.FirstName} {i.Patronymic}".Trim(),
+                PositionTitle = i.Position.Title,
+                SubdivisionName = i.Subdivision.Name,
+                i.UserId,
+            })
+            .ToListAsync();
+
+        return Ok(inspectors);
     }
 
     // ─── Subdivisions ───
@@ -239,6 +295,7 @@ public class AdminController : ControllerBase
         public string Password { get; set; } = string.Empty;
         public int RoleId { get; set; }
         public int? SubdivisionId { get; set; }
+        public int? InspectorId { get; set; }
     }
 
     public class UpdateUserRequest
@@ -246,6 +303,7 @@ public class AdminController : ControllerBase
         public string Login { get; set; } = string.Empty;
         public int RoleId { get; set; }
         public int? SubdivisionId { get; set; }
+        public int? InspectorId { get; set; }
     }
 
     public class ResetPasswordRequest

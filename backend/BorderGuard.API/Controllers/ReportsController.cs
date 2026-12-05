@@ -1,5 +1,8 @@
 using BorderGuard.Infrastructure.Data;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -217,10 +220,70 @@ public class ReportsController : ControllerBase
         return ExcelFile(wb, "Укомплектованість_зведення.xlsx");
     }
 
+    // ─── Word export endpoints ───
+
+    [HttpGet("export-word/by-subdivision")]
+    public async Task<IActionResult> ExportWordBySubdivision([FromQuery] DateTime from, [FromQuery] DateTime to)
+    {
+        var data = await GetSubdivisionData(from, to);
+        string[] headers = ["Підрозділ", "Отримано інф.", "Перевірено", "Реалізовано", "Затримання", "К-сть записів"];
+        var rows = data.Select(d => new[] { d.SubdivisionName, d.ReceivedInfoCount.ToString(), d.VerifiedInfoCount.ToString(), d.RealizedInfoCount.ToString(), d.TotalDetentions.ToString(), d.RecordCount.ToString() }).ToList();
+        rows.Add(["ВСЬОГО", data.Sum(x => x.ReceivedInfoCount).ToString(), data.Sum(x => x.VerifiedInfoCount).ToString(), data.Sum(x => x.RealizedInfoCount).ToString(), data.Sum(x => x.TotalDetentions).ToString(), data.Sum(x => x.RecordCount).ToString()]);
+
+        var ms = BuildWordTable($"Звіт за підрозділами ({from:dd.MM.yyyy} — {to:dd.MM.yyyy})", headers, rows);
+        return WordFile(ms, $"Звіт_підрозділи_{from:yyyyMMdd}_{to:yyyyMMdd}.docx");
+    }
+
+    [HttpGet("export-word/by-inspector")]
+    public async Task<IActionResult> ExportWordByInspector(
+        [FromQuery] int subdivisionId,
+        [FromQuery] DateTime from,
+        [FromQuery] DateTime to)
+    {
+        var data = await GetInspectorData(subdivisionId, from, to);
+        var subName = await _db.Subdivisions.Where(s => s.Id == subdivisionId).Select(s => s.Name).FirstOrDefaultAsync() ?? "Підрозділ";
+        string[] headers = ["Інспектор", "Отримано інф.", "Перевірено", "Реалізовано", "Затримання", "К-сть записів"];
+        var rows = data.Select(d => new[] { d.InspectorFullName, d.ReceivedInfoCount.ToString(), d.VerifiedInfoCount.ToString(), d.RealizedInfoCount.ToString(), d.TotalDetentions.ToString(), d.RecordCount.ToString() }).ToList();
+        rows.Add(["ВСЬОГО", data.Sum(x => x.ReceivedInfoCount).ToString(), data.Sum(x => x.VerifiedInfoCount).ToString(), data.Sum(x => x.RealizedInfoCount).ToString(), data.Sum(x => x.TotalDetentions).ToString(), data.Sum(x => x.RecordCount).ToString()]);
+
+        var ms = BuildWordTable($"Звіт за інспекторами — {subName} ({from:dd.MM.yyyy} — {to:dd.MM.yyyy})", headers, rows);
+        return WordFile(ms, $"Звіт_інспектори_{from:yyyyMMdd}_{to:yyyyMMdd}.docx");
+    }
+
+    [HttpGet("export-word/detentions-by-article")]
+    public async Task<IActionResult> ExportWordDetentionsByArticle([FromQuery] DateTime from, [FromQuery] DateTime to)
+    {
+        var data = await GetArticleData(from, to);
+        string[] headers = ["Код статті", "Опис", "Кількість затримань"];
+        var rows = data.Select(d => new[] { d.ArticleCode, d.ArticleDescription, d.TotalCount.ToString() }).ToList();
+        rows.Add(["ВСЬОГО", "", data.Sum(x => x.TotalCount).ToString()]);
+
+        var ms = BuildWordTable($"Затримання за статтями ({from:dd.MM.yyyy} — {to:dd.MM.yyyy})", headers, rows);
+        return WordFile(ms, $"Затримання_статті_{from:yyyyMMdd}_{to:yyyyMMdd}.docx");
+    }
+
+    [HttpGet("export-word/staffing-summary")]
+    public async Task<IActionResult> ExportWordStaffingSummary()
+    {
+        var data = await GetStaffingData();
+        string[] headers = ["Підрозділ", "Тип", "Ресурс", "Штат", "Список", "% укомплект."];
+        var rows = new List<string[]>();
+        foreach (var sub in data)
+            foreach (var st in sub.Staffings)
+                rows.Add([sub.Name, sub.Type, st.ResourceType, st.Authorized.ToString(), st.Actual.ToString(), $"{Math.Round(st.Percentage, 1)}%"]);
+
+        var ms = BuildWordTable("Зведення укомплектованості підрозділів", headers, rows);
+        return WordFile(ms, "Укомплектованість_зведення.docx");
+    }
+
     // ─── Private data methods ───
+
+    private static DateTime ToUtc(DateTime dt) =>
+        dt.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(dt, DateTimeKind.Utc) : dt.ToUniversalTime();
 
     private async Task<List<SubdivisionReportRow>> GetSubdivisionData(DateTime from, DateTime to)
     {
+        from = ToUtc(from); to = ToUtc(to);
         return await _db.ActivityResults
             .Where(a => a.PeriodStart >= from && a.PeriodEnd <= to)
             .GroupBy(a => new { a.SubdivisionId, a.Subdivision.Name })
@@ -240,6 +303,7 @@ public class ReportsController : ControllerBase
 
     private async Task<List<InspectorReportRow>> GetInspectorData(int subdivisionId, DateTime from, DateTime to)
     {
+        from = ToUtc(from); to = ToUtc(to);
         return await _db.ActivityResults
             .Where(a => a.SubdivisionId == subdivisionId && a.PeriodStart >= from && a.PeriodEnd <= to)
             .GroupBy(a => new { a.InspectorId, a.Inspector.LastName, a.Inspector.FirstName, a.Inspector.Patronymic })
@@ -259,6 +323,7 @@ public class ReportsController : ControllerBase
 
     private async Task<List<ArticleReportRow>> GetArticleData(DateTime from, DateTime to)
     {
+        from = ToUtc(from); to = ToUtc(to);
         return await _db.DetentionResults
             .Where(d => d.ActivityResult.PeriodStart >= from && d.ActivityResult.PeriodEnd <= to)
             .GroupBy(d => new { d.ArticleId, d.Article.Code, d.Article.Description })
@@ -306,6 +371,78 @@ public class ReportsController : ControllerBase
             ms.ToArray(),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             fileName);
+    }
+
+    private FileContentResult WordFile(MemoryStream ms, string fileName)
+    {
+        return File(
+            ms.ToArray(),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            fileName);
+    }
+
+    private static MemoryStream BuildWordTable(string title, string[] headers, List<string[]> rows)
+    {
+        var ms = new MemoryStream();
+        using (var doc = WordprocessingDocument.Create(ms, WordprocessingDocumentType.Document, true))
+        {
+            var mainPart = doc.AddMainDocumentPart();
+            mainPart.Document = new Document(new Body());
+            var body = mainPart.Document.Body!;
+
+            // Title
+            body.Append(new Paragraph(
+                new ParagraphProperties(new SpacingBetweenLines { After = "200" }),
+                new Run(
+                    new RunProperties(new Bold(), new FontSize { Val = "28" }),
+                    new Text(title))));
+
+            // Table
+            var table = new Table();
+            var tblProps = new TableProperties(
+                new TableBorders(
+                    new TopBorder { Val = BorderValues.Single, Size = 4 },
+                    new BottomBorder { Val = BorderValues.Single, Size = 4 },
+                    new LeftBorder { Val = BorderValues.Single, Size = 4 },
+                    new RightBorder { Val = BorderValues.Single, Size = 4 },
+                    new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4 },
+                    new InsideVerticalBorder { Val = BorderValues.Single, Size = 4 }),
+                new TableWidth { Type = TableWidthUnitValues.Pct, Width = "5000" });
+            table.AppendChild(tblProps);
+
+            // Header row
+            var headerRow = new TableRow();
+            foreach (var h in headers)
+            {
+                headerRow.Append(new TableCell(
+                    new TableCellProperties(new Shading { Fill = "2E7D32", Val = ShadingPatternValues.Clear }),
+                    new Paragraph(new Run(
+                        new RunProperties(new Bold(), new Color { Val = "FFFFFF" }),
+                        new Text(h)))));
+            }
+            table.Append(headerRow);
+
+            // Data rows
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var isLast = i == rows.Count - 1 && rows[i][0] == "ВСЬОГО";
+                var tr = new TableRow();
+                foreach (var cell in rows[i])
+                {
+                    var runProps = isLast ? new RunProperties(new Bold()) : new RunProperties();
+                    var cellProps = new TableCellProperties();
+                    if (isLast)
+                        cellProps.Append(new Shading { Fill = "E0E0E0", Val = ShadingPatternValues.Clear });
+                    tr.Append(new TableCell(cellProps, new Paragraph(new Run(runProps, new Text(cell)))));
+                }
+                table.Append(tr);
+            }
+
+            body.Append(table);
+        }
+
+        ms.Position = 0;
+        return ms;
     }
 
     private static void StyleHeaderRow(IXLWorksheet ws, int row, int colCount)

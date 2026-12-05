@@ -5,6 +5,8 @@ import Modal from '../components/common/Modal';
 import { useAuthStore } from '../store/authStore';
 import { inspectorsApi } from '../api/inspectors';
 import type { InspectorDetail } from '../api/inspectors';
+import { authApi } from '../api/auth';
+import type { AvailableInspector } from '../api/auth';
 import { activityResultsApi, articlesApi } from '../api/activityResults';
 import type { ActivityResultListItem, ArticleItem, ActivityResultCreateData } from '../api/activityResults';
 
@@ -33,9 +35,15 @@ const emptyActivityForm: Omit<ActivityResultCreateData, 'inspectorId' | 'subdivi
 
 export default function ProfilePage() {
   const user = useAuthStore((s) => s.user);
+  const setAuth = useAuthStore((s) => s.setAuth);
   const [inspector, setInspector] = useState<InspectorDetail | null>(null);
   const [activities, setActivities] = useState<ActivityResultListItem[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // Inspector linking state
+  const [availableInspectors, setAvailableInspectors] = useState<AvailableInspector[]>([]);
+  const [selectedInspectorId, setSelectedInspectorId] = useState<number | ''>('');
+  const [linking, setLinking] = useState(false);
 
   // Activity form state
   const [showActivityModal, setShowActivityModal] = useState(false);
@@ -59,6 +67,31 @@ export default function ProfilePage() {
   };
 
   useEffect(() => { fetchData(); }, [user?.inspectorId]);
+
+  // Load available inspectors if not linked
+  useEffect(() => {
+    if (user && !user.inspectorId) {
+      authApi.getAvailableInspectors()
+        .then(setAvailableInspectors)
+        .catch((err) => console.error('Failed to load available inspectors', err));
+    }
+  }, [user?.inspectorId]);
+
+  const handleLinkInspector = async () => {
+    if (selectedInspectorId === '') return;
+    setLinking(true);
+    try {
+      const updatedUser = await authApi.linkInspector(Number(selectedInspectorId));
+      const token = localStorage.getItem('token');
+      if (token) {
+        setAuth(updatedUser, token);
+      }
+    } catch (err) {
+      console.error('Failed to link inspector', err);
+    } finally {
+      setLinking(false);
+    }
+  };
 
   const openActivityForm = async () => {
     setActivityForm({ ...emptyActivityForm, detentionResults: [] });
@@ -151,8 +184,36 @@ export default function ProfilePage() {
         )}
 
         {!loading && !user.inspectorId && (
-          <div className={`${cardClass} text-center text-text-secondary`}>
-            Обліковий запис не прив'язаний до інспектора
+          <div className={`${cardClass}`}>
+            <h3 className={headingClass}>Прив'язка до інспектора</h3>
+            <p className="text-text-secondary text-sm mb-4">
+              Ваш обліковий запис не прив'язаний до інспектора. Оберіть свій профіль зі списку:
+            </p>
+            {availableInspectors.length === 0 ? (
+              <p className="text-text-secondary text-sm">Немає доступних інспекторів для прив'язки. Зверніться до адміністратора.</p>
+            ) : (
+              <div className="flex items-center gap-3">
+                <select
+                  value={selectedInspectorId}
+                  onChange={(e) => setSelectedInspectorId(e.target.value ? Number(e.target.value) : '')}
+                  className={inputClass + ' flex-1'}
+                >
+                  <option value="">Оберіть інспектора...</option>
+                  {availableInspectors.map((insp) => (
+                    <option key={insp.id} value={insp.id}>
+                      {insp.fullName} — {insp.positionTitle} ({insp.subdivisionName})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={handleLinkInspector}
+                  disabled={selectedInspectorId === '' || linking}
+                  className="px-4 py-2 bg-accent-green text-bg-primary text-sm font-semibold rounded-lg hover:bg-accent-green/90 transition-colors disabled:opacity-50 whitespace-nowrap"
+                >
+                  {linking ? 'Прив\'язка...' : 'Прив\'язати'}
+                </button>
+              </div>
+            )}
           </div>
         )}
 

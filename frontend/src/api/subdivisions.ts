@@ -55,9 +55,23 @@ export interface InspectorListItem {
   isVacant: boolean;
 }
 
+export interface SubdivisionFlatItem {
+  id: number;
+  name: string;
+  type: string;
+  sortOrder: number;
+  parentId: number | null;
+  parentName: string | null;
+}
+
 export const subdivisionsApi = {
   getAll: async (): Promise<SubdivisionListItem[]> => {
     const response = await apiClient.get<SubdivisionListItem[]>('/subdivisions');
+    return response.data;
+  },
+
+  getAllFlat: async (): Promise<SubdivisionFlatItem[]> => {
+    const response = await apiClient.get<SubdivisionFlatItem[]>('/subdivisions/all');
     return response.data;
   },
 

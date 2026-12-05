@@ -135,7 +135,36 @@ export const reportsApi = {
 
   exportStaffingSummary: () =>
     downloadExcel('/reports/export/staffing-summary'),
+
+  // Word export helpers
+  exportWordBySubdivision: (from: string, to: string) =>
+    downloadFile(`/reports/export-word/by-subdivision?from=${from}&to=${to}`),
+
+  exportWordByInspector: (subdivisionId: number, from: string, to: string) =>
+    downloadFile(`/reports/export-word/by-inspector?subdivisionId=${subdivisionId}&from=${from}&to=${to}`),
+
+  exportWordDetentionsByArticle: (from: string, to: string) =>
+    downloadFile(`/reports/export-word/detentions-by-article?from=${from}&to=${to}`),
+
+  exportWordStaffingSummary: () =>
+    downloadFile('/reports/export-word/staffing-summary'),
 };
+
+async function downloadFile(url: string, fallbackName = 'report') {
+  const response = await apiClient.get(url, { responseType: 'blob' });
+  const contentDisposition = response.headers['content-disposition'] as string | undefined;
+  let fileName = fallbackName;
+  if (contentDisposition) {
+    const match = contentDisposition.match(/filename\*?=(?:UTF-8'')?([^;\n]+)/i);
+    if (match) fileName = decodeURIComponent(match[1].replace(/"/g, ''));
+  }
+  const blob = new Blob([response.data]);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
 
 async function downloadExcel(url: string) {
   const response = await apiClient.get(url, { responseType: 'blob' });

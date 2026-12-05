@@ -7,7 +7,17 @@ export interface UserItem {
   roleName: string;
   subdivisionId: number | null;
   subdivisionName: string | null;
+  inspectorId: number | null;
+  inspectorName: string | null;
   isActive: boolean;
+}
+
+export interface AdminInspectorItem {
+  id: number;
+  fullName: string;
+  positionTitle: string;
+  subdivisionName: string;
+  userId: number | null;
 }
 
 export interface RoleItem {
@@ -59,12 +69,12 @@ export const adminApi = {
     return response.data;
   },
 
-  createUser: async (data: { login: string; password: string; roleId: number; subdivisionId?: number | null }): Promise<{ id: number }> => {
+  createUser: async (data: { login: string; password: string; roleId: number; subdivisionId?: number | null; inspectorId?: number | null }): Promise<{ id: number }> => {
     const response = await apiClient.post<{ id: number }>('/admin/users', data);
     return response.data;
   },
 
-  updateUser: async (id: number, data: { login: string; roleId: number; subdivisionId?: number | null }): Promise<void> => {
+  updateUser: async (id: number, data: { login: string; roleId: number; subdivisionId?: number | null; inspectorId?: number | null }): Promise<void> => {
     await apiClient.put(`/admin/users/${id}`, data);
   },
 
@@ -74,6 +84,12 @@ export const adminApi = {
 
   resetPassword: async (id: number, newPassword: string): Promise<void> => {
     await apiClient.put(`/admin/users/${id}/reset-password`, { newPassword });
+  },
+
+  // Inspectors (for linking to users)
+  getInspectors: async (): Promise<AdminInspectorItem[]> => {
+    const response = await apiClient.get<AdminInspectorItem[]>('/admin/inspectors');
+    return response.data;
   },
 
   // Roles

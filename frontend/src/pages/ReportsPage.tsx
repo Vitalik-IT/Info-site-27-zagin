@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
-import { useAuthStore } from '../store/authStore';
 import { reportsApi } from '../api/activityResults';
 import { subdivisionsApi } from '../api/subdivisions';
 import type { SubdivisionListItem } from '../api/subdivisions';
@@ -39,7 +38,6 @@ function formatDate(date: Date): string {
 }
 
 export default function ReportsPage() {
-  const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<Tab>('subdivisions');
   const [dateFrom, setDateFrom] = useState(() => formatDate(new Date(new Date().getFullYear(), 0, 1)));
   const [dateTo, setDateTo] = useState(() => formatDate(new Date()));
@@ -103,6 +101,34 @@ export default function ReportsPage() {
       }
     } catch (err) {
       console.error('Export failed', err);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleExportWord = async () => {
+    setExporting(true);
+    try {
+      if (activeTab === 'subdivisions') {
+        await reportsApi.exportWordBySubdivision(dateFrom, dateTo);
+      } else if (activeTab === 'inspectors' && selectedSubdivisionId) {
+        await reportsApi.exportWordByInspector(selectedSubdivisionId, dateFrom, dateTo);
+      } else if (activeTab === 'articles') {
+        await reportsApi.exportWordDetentionsByArticle(dateFrom, dateTo);
+      }
+    } catch (err) {
+      console.error('Word export failed', err);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleExportWordStaffing = async () => {
+    setExporting(true);
+    try {
+      await reportsApi.exportWordStaffingSummary();
+    } catch (err) {
+      console.error('Word export failed', err);
     } finally {
       setExporting(false);
     }
@@ -187,11 +213,25 @@ export default function ReportsPage() {
               {exporting ? 'Експорт...' : 'Excel'}
             </button>
             <button
+              onClick={handleExportWord}
+              disabled={exporting}
+              className="px-4 py-2.5 bg-bg-card border border-blue-500 text-blue-500 rounded-lg text-sm font-medium hover:bg-blue-500 hover:text-white transition-colors disabled:opacity-50"
+            >
+              {exporting ? 'Експорт...' : 'Word'}
+            </button>
+            <button
               onClick={handleExportStaffing}
               disabled={exporting}
               className="px-4 py-2.5 bg-bg-card border border-border-card text-text-secondary rounded-lg text-sm font-medium hover:border-accent-green hover:text-accent-green transition-colors disabled:opacity-50"
             >
               Укомплектованість (Excel)
+            </button>
+            <button
+              onClick={handleExportWordStaffing}
+              disabled={exporting}
+              className="px-4 py-2.5 bg-bg-card border border-border-card text-text-secondary rounded-lg text-sm font-medium hover:border-blue-500 hover:text-blue-500 transition-colors disabled:opacity-50"
+            >
+              Укомплектованість (Word)
             </button>
           </div>
         </div>

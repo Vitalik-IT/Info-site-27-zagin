@@ -220,6 +220,28 @@ public class SubdivisionsController : ControllerBase
         });
     }
 
+    // GET /api/subdivisions/all — flat list of all active subdivisions (VPS + VIPS)
+    [HttpGet("all")]
+    public async Task<IActionResult> GetAllFlat()
+    {
+        var subdivisions = await _context.Subdivisions
+            .Where(s => s.IsActive)
+            .Include(s => s.Parent)
+            .OrderBy(s => s.ParentId ?? s.Id).ThenBy(s => s.SortOrder)
+            .Select(s => new
+            {
+                s.Id,
+                s.Name,
+                s.Type,
+                s.SortOrder,
+                s.ParentId,
+                ParentName = s.Parent != null ? s.Parent.Name : (string?)null,
+            })
+            .ToListAsync();
+
+        return Ok(subdivisions);
+    }
+
     [Authorize(Policy = "AdminOnly")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] SubdivisionCreateDto dto)

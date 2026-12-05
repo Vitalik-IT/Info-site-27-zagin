@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, Fragment } from 'react';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
@@ -9,7 +9,7 @@ import type { ActivityResultDetail } from '../api/activityResults';
 import { inspectorsApi } from '../api/inspectors';
 import type { InspectorListItem } from '../api/subdivisions';
 import { subdivisionsApi } from '../api/subdivisions';
-import type { SubdivisionListItem } from '../api/subdivisions';
+import type { SubdivisionFlatItem } from '../api/subdivisions';
 
 const emptyForm: ActivityResultCreateData = {
   inspectorId: 0,
@@ -31,7 +31,7 @@ export default function PersonalPage() {
 
   // Data state
   const [results, setResults] = useState<ActivityResultListItem[]>([]);
-  const [subdivisions, setSubdivisions] = useState<SubdivisionListItem[]>([]);
+  const [allSubdivisions, setAllSubdivisions] = useState<SubdivisionFlatItem[]>([]);
   const [inspectors, setInspectors] = useState<InspectorListItem[]>([]);
   const [articles, setArticles] = useState<ArticleItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,10 +55,10 @@ export default function PersonalPage() {
     const loadInitial = async () => {
       try {
         const [subData, artData] = await Promise.all([
-          subdivisionsApi.getAll(),
+          subdivisionsApi.getAllFlat(),
           articlesApi.getAll(),
         ]);
-        setSubdivisions(subData);
+        setAllSubdivisions(subData);
         setArticles(artData.filter((a) => a.isActive));
       } catch (err) {
         console.error('Failed to load initial data', err);
@@ -128,8 +128,9 @@ export default function PersonalPage() {
 
   const openAdd = () => {
     setEditingId(null);
-    const firstSubId = subdivisions[0]?.id || 0;
-    setForm({ ...emptyForm, subdivisionId: firstSubId });
+    const defaultSubId = user?.subdivisionId || allSubdivisions[0]?.id || 0;
+    const defaultInspId = user?.inspectorId || 0;
+    setForm({ ...emptyForm, subdivisionId: defaultSubId, inspectorId: defaultInspId });
     setDetentionCounts({});
     setShowFormModal(true);
   };
@@ -233,9 +234,17 @@ export default function PersonalPage() {
               className="px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary focus:border-accent-green focus:outline-none min-w-[200px]"
             >
               <option value="">Всі підрозділи</option>
-              {subdivisions.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
+              {allSubdivisions.filter(s => s.parentId === null).map((vps) => {
+                const children = allSubdivisions.filter(s => s.parentId === vps.id);
+                return (
+                  <Fragment key={vps.id}>
+                    <option value={vps.id} style={{ fontWeight: 'bold' }}>{vps.name}</option>
+                    {children.map((child) => (
+                      <option key={child.id} value={child.id}>{'— ' + child.name}</option>
+                    ))}
+                  </Fragment>
+                );
+              })}
             </select>
           </div>
 
@@ -255,14 +264,12 @@ export default function PersonalPage() {
           </div>
 
           {/* Add button */}
-          {canEdit && (
-            <button
-              onClick={openAdd}
-              className="ml-auto px-4 py-2 bg-accent-green text-bg-primary font-semibold rounded-lg hover:bg-accent-green/90 transition-colors"
-            >
-              + Додати результат
-            </button>
-          )}
+          <button
+            onClick={openAdd}
+            className="ml-auto px-4 py-2 bg-accent-green text-bg-primary font-semibold rounded-lg hover:bg-accent-green/90 transition-colors"
+          >
+            + Додати результат
+          </button>
         </div>
 
         {/* Results table */}
@@ -352,25 +359,42 @@ export default function PersonalPage() {
                 required
               >
                 <option value={0} disabled>Оберіть підрозділ</option>
-                {subdivisions.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
+                {allSubdivisions.filter(s => s.parentId === null).map((vps) => {
+                  const children = allSubdivisions.filter(s => s.parentId === vps.id);
+                  return (
+                    <Fragment key={vps.id}>
+                      <option value={vps.id} style={{ fontWeight: 'bold' }}>{vps.name}</option>
+                      {children.map((child) => (
+                        <option key={child.id} value={child.id}>{'— ' + child.name}</option>
+                      ))}
+                    </Fragment>
+                  );
+                })}
               </select>
             </div>
 
             <div>
               <label className="block text-sm text-text-secondary mb-1">Інспектор</label>
-              <select
-                value={form.inspectorId}
-                onChange={(e) => setForm({ ...form, inspectorId: Number(e.target.value) })}
-                className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary focus:border-accent-green focus:outline-none"
-                required
-              >
-                <option value={0} disabled>Оберіть інспектора</option>
-                {formInspectors.map((i) => (
-                  <option key={i.id} value={i.id}>{i.fullName}</option>
-                ))}
-              </select>
+              {user?.inspectorId && !editingId ? (
+                <input
+                  type="text"
+                  value={formInspectors.find(i => i.id === form.inspectorId)?.fullName || user.login}
+                  readOnly
+                  className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary opacity-70 cursor-not-allowed"
+                />
+              ) : (
+                <select
+                  value={form.inspectorId}
+                  onChange={(e) => setForm({ ...form, inspectorId: Number(e.target.value) })}
+                  className="w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary focus:border-accent-green focus:outline-none"
+                  required
+                >
+                  <option value={0} disabled>Оберіть інспектора</option>
+                  {formInspectors.map((i) => (
+                    <option key={i.id} value={i.id}>{i.fullName}</option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">

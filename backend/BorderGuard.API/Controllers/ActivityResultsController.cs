@@ -33,9 +33,15 @@ public class ActivityResultsController : ControllerBase
         if (inspectorId.HasValue)
             query = query.Where(a => a.InspectorId == inspectorId.Value);
         if (from.HasValue)
-            query = query.Where(a => a.PeriodStart >= from.Value);
+        {
+            var fromUtc = from.Value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(from.Value, DateTimeKind.Utc) : from.Value.ToUniversalTime();
+            query = query.Where(a => a.PeriodStart >= fromUtc);
+        }
         if (to.HasValue)
-            query = query.Where(a => a.PeriodEnd <= to.Value);
+        {
+            var toUtc = to.Value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(to.Value, DateTimeKind.Utc) : to.Value.ToUniversalTime();
+            query = query.Where(a => a.PeriodEnd <= toUtc);
+        }
 
         var results = await query.OrderByDescending(a => a.PeriodStart).Select(a => new ActivityResultListDto
         {
@@ -95,32 +101,39 @@ public class ActivityResultsController : ControllerBase
         });
     }
 
-    [Authorize(Policy = "ChiefOrAdmin")]
+    [Authorize]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] ActivityResultCreateDto dto)
     {
-        var entity = new ActivityResult
+        try
         {
-            InspectorId = dto.InspectorId,
-            SubdivisionId = dto.SubdivisionId,
-            PeriodStart = dto.PeriodStart,
-            PeriodEnd = dto.PeriodEnd,
-            ReceivedInfoCount = dto.ReceivedInfoCount,
-            VerifiedInfoCount = dto.VerifiedInfoCount,
-            RealizedInfoCount = dto.RealizedInfoCount,
-            NonRealizationReasons = dto.NonRealizationReasons,
-            OtherWork = dto.OtherWork,
-            PreventiveWork = dto.PreventiveWork,
-            DetentionResults = dto.DetentionResults.Select(d => new DetentionResult
+            var entity = new ActivityResult
             {
-                ArticleId = d.ArticleId,
-                Count = d.Count,
-            }).ToList(),
-        };
+                InspectorId = dto.InspectorId,
+                SubdivisionId = dto.SubdivisionId,
+                PeriodStart = DateTime.SpecifyKind(dto.PeriodStart, DateTimeKind.Utc),
+                PeriodEnd = DateTime.SpecifyKind(dto.PeriodEnd, DateTimeKind.Utc),
+                ReceivedInfoCount = dto.ReceivedInfoCount,
+                VerifiedInfoCount = dto.VerifiedInfoCount,
+                RealizedInfoCount = dto.RealizedInfoCount,
+                NonRealizationReasons = dto.NonRealizationReasons,
+                OtherWork = dto.OtherWork,
+                PreventiveWork = dto.PreventiveWork,
+                DetentionResults = (dto.DetentionResults ?? new()).Select(d => new DetentionResult
+                {
+                    ArticleId = d.ArticleId,
+                    Count = d.Count,
+                }).ToList(),
+            };
 
-        _db.ActivityResults.Add(entity);
-        await _db.SaveChangesAsync();
-        return Ok(new { id = entity.Id });
+            _db.ActivityResults.Add(entity);
+            await _db.SaveChangesAsync();
+            return Ok(new { id = entity.Id });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message, inner = ex.InnerException?.Message });
+        }
     }
 
     [Authorize(Policy = "ChiefOrAdmin")]

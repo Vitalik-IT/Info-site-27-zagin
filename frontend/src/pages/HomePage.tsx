@@ -66,7 +66,7 @@ export default function HomePage() {
               <span className="text-6xl font-bold text-text-secondary/10 mr-3">01</span>
               Підрозділи
             </h2>
-            <p className="text-text-secondary">Відділи прикордонної служби 27 прикордонного загону</p>
+            <p className="text-text-secondary">Відділи прикордонної служби 27 прикордонного загону імені Карпатської січі</p>
           </div>
         </div>
 

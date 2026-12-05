@@ -3,7 +3,7 @@ import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
 import { adminApi } from '../api/admin';
-import type { UserItem, RoleItem, AuditLogItem, PageBackgroundItem, AdminSubdivisionItem } from '../api/admin';
+import type { UserItem, RoleItem, AuditLogItem, PageBackgroundItem, AdminSubdivisionItem, AdminInspectorItem } from '../api/admin';
 import { subdivisionsApi } from '../api/subdivisions';
 import type { SubdivisionListItem } from '../api/subdivisions';
 import { staffingApi } from '../api/staffing';
@@ -31,7 +31,7 @@ export default function AdminPage() {
 
   // --- Shared reference data ---
   const [roles, setRoles] = useState<RoleItem[]>([]);
-  const [subdivisions, setSubdivisions] = useState<SubdivisionListItem[]>([]);
+  const [, setSubdivisions] = useState<SubdivisionListItem[]>([]);
   const [allSubdivisions, setAllSubdivisions] = useState<AdminSubdivisionItem[]>([]);
 
   // --- Users tab ---
@@ -41,16 +41,21 @@ export default function AdminPage() {
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [editingUser, setEditingUser] = useState<UserItem | null>(null);
 
+  // Inspectors for user linking
+  const [inspectors, setInspectors] = useState<AdminInspectorItem[]>([]);
+
   // Add user form
   const [newLogin, setNewLogin] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRoleId, setNewRoleId] = useState<number>(0);
   const [newSubdivisionId, setNewSubdivisionId] = useState<number | null>(null);
+  const [newInspectorId, setNewInspectorId] = useState<number | null>(null);
 
   // Edit user form
   const [editLogin, setEditLogin] = useState('');
   const [editRoleId, setEditRoleId] = useState<number>(0);
   const [editSubdivisionId, setEditSubdivisionId] = useState<number | null>(null);
+  const [editInspectorId, setEditInspectorId] = useState<number | null>(null);
 
   // Reset password form
   const [resetPwdValue, setResetPwdValue] = useState('');
@@ -84,6 +89,7 @@ export default function AdminPage() {
     adminApi.getRoles().then(setRoles).catch((e) => console.error('Failed to fetch roles', e));
     subdivisionsApi.getAll().then(setSubdivisions).catch((e) => console.error('Failed to fetch subdivisions', e));
     adminApi.getSubdivisions().then(setAllSubdivisions).catch((e) => console.error('Failed to fetch all subdivisions', e));
+    adminApi.getInspectors().then(setInspectors).catch((e) => console.error('Failed to fetch inspectors', e));
   }, []);
 
   // Set default role when roles load
@@ -128,12 +134,15 @@ export default function AdminPage() {
         password: newPassword,
         roleId: newRoleId,
         subdivisionId: newSubdivisionId,
+        inspectorId: newInspectorId,
       });
       setShowAddUser(false);
       setNewLogin('');
       setNewPassword('');
       setNewRoleId(roles.length > 0 ? roles[0].id : 0);
       setNewSubdivisionId(null);
+      setNewInspectorId(null);
+      adminApi.getInspectors().then(setInspectors).catch(() => {});
       fetchTabData();
     } catch (err) {
       console.error('Failed to create user', err);
@@ -145,6 +154,7 @@ export default function AdminPage() {
     setEditLogin(user.login);
     setEditRoleId(user.roleId);
     setEditSubdivisionId(user.subdivisionId);
+    setEditInspectorId(user.inspectorId);
     setShowEditUser(true);
   };
 
@@ -155,9 +165,11 @@ export default function AdminPage() {
         login: editLogin,
         roleId: editRoleId,
         subdivisionId: editSubdivisionId,
+        inspectorId: editInspectorId,
       });
       setShowEditUser(false);
       setEditingUser(null);
+      adminApi.getInspectors().then(setInspectors).catch(() => {});
       fetchTabData();
     } catch (err) {
       console.error('Failed to update user', err);
@@ -771,6 +783,23 @@ export default function AdminPage() {
                 })}
               </select>
             </div>
+            <div>
+              <label className={labelClass}>Інспектор</label>
+              <select
+                value={newInspectorId ?? ''}
+                onChange={(e) =>
+                  setNewInspectorId(e.target.value === '' ? null : Number(e.target.value))
+                }
+                className={inputClass}
+              >
+                <option value="">Не прив'язаний</option>
+                {inspectors.filter(i => i.userId === null).map((insp) => (
+                  <option key={insp.id} value={insp.id}>
+                    {insp.fullName} — {insp.positionTitle} ({insp.subdivisionName})
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setShowAddUser(false)} className={btnSecondary}>
                 Скасувати
@@ -844,6 +873,23 @@ export default function AdminPage() {
                     </Fragment>
                   );
                 })}
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Інспектор</label>
+              <select
+                value={editInspectorId ?? ''}
+                onChange={(e) =>
+                  setEditInspectorId(e.target.value === '' ? null : Number(e.target.value))
+                }
+                className={inputClass}
+              >
+                <option value="">Не прив'язаний</option>
+                {inspectors.filter(i => i.userId === null || i.id === editInspectorId).map((insp) => (
+                  <option key={insp.id} value={insp.id}>
+                    {insp.fullName} — {insp.positionTitle} ({insp.subdivisionName})
+                  </option>
+                ))}
               </select>
             </div>
             <div className="flex justify-end gap-3 pt-2">
