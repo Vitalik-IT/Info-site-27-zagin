@@ -1,18 +1,1 @@
-services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: borderguard-db
-    environment:
-      POSTGRES_DB: borderguard
-      POSTGRES_USER: adminserver
-      POSTGRES_PASSWORD: Bgrd27zagin2024
-      POSTGRES_HOST_AUTH_METHOD: md5
-      POSTGRES_INITDB_ARGS: "--auth-host=md5"
-    ports:
-      - "5434:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    restart: unless-stopped
 
-volumes:
-  pgdata:
