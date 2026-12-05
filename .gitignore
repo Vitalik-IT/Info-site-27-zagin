@@ -28,6 +28,11 @@ Thumbs.db
 .env.local
 .env.*.local
 
+# Production secrets
+appsettings.Production.json
+CREDENTIALS.txt
+deploy.sh
+
 # Uploads
 uploads/
 Uploads/
