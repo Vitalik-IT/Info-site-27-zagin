@@ -3,7 +3,7 @@ import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
 import { reportsApi } from '../api/activityResults';
 import { subdivisionsApi } from '../api/subdivisions';
-import type { SubdivisionListItem } from '../api/subdivisions';
+import type { SubdivisionFlatItem } from '../api/subdivisions';
 
 type Tab = 'subdivisions' | 'inspectors' | 'articles';
 
@@ -50,12 +50,12 @@ export default function ReportsPage() {
   const [articleData, setArticleData] = useState<ArticleReportRow[]>([]);
 
   // For inspector tab: subdivision selector
-  const [subdivisions, setSubdivisions] = useState<SubdivisionListItem[]>([]);
+  const [subdivisions, setSubdivisions] = useState<SubdivisionFlatItem[]>([]);
   const [selectedSubdivisionId, setSelectedSubdivisionId] = useState<number | null>(null);
 
-  // Fetch subdivisions list once
+  // Fetch subdivisions list once (all levels: ВПС + ВІПС)
   useEffect(() => {
-    subdivisionsApi.getAll().then((data) => {
+    subdivisionsApi.getAllFlat().then((data) => {
       setSubdivisions(data);
       if (data.length > 0 && selectedSubdivisionId === null) {
         setSelectedSubdivisionId(data[0].id);
@@ -123,27 +123,6 @@ export default function ReportsPage() {
     }
   };
 
-  const handleExportWordStaffing = async () => {
-    setExporting(true);
-    try {
-      await reportsApi.exportWordStaffingSummary();
-    } catch (err) {
-      console.error('Word export failed', err);
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  const handleExportStaffing = async () => {
-    setExporting(true);
-    try {
-      await reportsApi.exportStaffingSummary();
-    } catch (err) {
-      console.error('Export failed', err);
-    } finally {
-      setExporting(false);
-    }
-  };
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'subdivisions', label: 'За підрозділами' },
@@ -218,20 +197,6 @@ export default function ReportsPage() {
               className="px-4 py-2.5 bg-bg-card border border-blue-500 text-blue-500 rounded-lg text-sm font-medium hover:bg-blue-500 hover:text-white transition-colors disabled:opacity-50"
             >
               {exporting ? 'Експорт...' : 'Word'}
-            </button>
-            <button
-              onClick={handleExportStaffing}
-              disabled={exporting}
-              className="px-4 py-2.5 bg-bg-card border border-border-card text-text-secondary rounded-lg text-sm font-medium hover:border-accent-green hover:text-accent-green transition-colors disabled:opacity-50"
-            >
-              Укомплектованість (Excel)
-            </button>
-            <button
-              onClick={handleExportWordStaffing}
-              disabled={exporting}
-              className="px-4 py-2.5 bg-bg-card border border-border-card text-text-secondary rounded-lg text-sm font-medium hover:border-blue-500 hover:text-blue-500 transition-colors disabled:opacity-50"
-            >
-              Укомплектованість (Word)
             </button>
           </div>
         </div>

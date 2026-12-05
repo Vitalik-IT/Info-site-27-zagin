@@ -40,24 +40,24 @@ public static class DbInitializer
                 new Subdivision { Name = "ВІПС \"Горонглаб\"", ParentId = vpsLuzhanka.Id, SortOrder = 1, IsActive = true },
                 new Subdivision { Name = "ВІПС \"Косине\"", ParentId = vpsLuzhanka.Id, SortOrder = 2, IsActive = true },
                 new Subdivision { Name = "ВІПС \"Велика Бийгань\"", ParentId = vpsLuzhanka.Id, SortOrder = 3, IsActive = true },
-                new Subdivision { Name = "ВІПС \"Лужанка\"", ParentId = vpsLuzhanka.Id, SortOrder = 4, IsActive = true },
+                new Subdivision { Name = "ВПС \"Лужанка\"", ParentId = vpsLuzhanka.Id, SortOrder = 4, IsActive = true },
                 new Subdivision { Name = "ВІПС \"Бодалово\"", ParentId = vpsLuzhanka.Id, SortOrder = 5, IsActive = true },
                 // Дякове
                 new Subdivision { Name = "ВІПС \"Вилок\"", ParentId = vpsDyakove.Id, SortOrder = 1, IsActive = true },
                 new Subdivision { Name = "ВІПС \"Велика Паладь\"", ParentId = vpsDyakove.Id, SortOrder = 2, IsActive = true },
-                new Subdivision { Name = "ВІПС \"Дякове\"", ParentId = vpsDyakove.Id, SortOrder = 3, IsActive = true },
+                new Subdivision { Name = "ВПС \"Дякове\"", ParentId = vpsDyakove.Id, SortOrder = 3, IsActive = true },
                 new Subdivision { Name = "ВІПС \"Дюла\"", ParentId = vpsDyakove.Id, SortOrder = 4, IsActive = true },
                 new Subdivision { Name = "ВІПС \"Хижа\"", ParentId = vpsDyakove.Id, SortOrder = 5, IsActive = true },
                 // Тячів
                 new Subdivision { Name = "ВІПС \"Велятино\"", ParentId = vpsTyachiv.Id, SortOrder = 1, IsActive = true },
                 new Subdivision { Name = "ВІПС \"Ракош\"", ParentId = vpsTyachiv.Id, SortOrder = 2, IsActive = true },
                 new Subdivision { Name = "ВІПС \"Яблунівка\"", ParentId = vpsTyachiv.Id, SortOrder = 3, IsActive = true },
-                new Subdivision { Name = "ВІПС \"Тячів\"", ParentId = vpsTyachiv.Id, SortOrder = 4, IsActive = true },
+                new Subdivision { Name = "ВПС \"Тячів\"", ParentId = vpsTyachiv.Id, SortOrder = 4, IsActive = true },
                 new Subdivision { Name = "ВІПС \"Грушево\"", ParentId = vpsTyachiv.Id, SortOrder = 5, IsActive = true },
                 new Subdivision { Name = "ВІПС \"Солотвино\"", ParentId = vpsTyachiv.Id, SortOrder = 6, IsActive = true },
                 // Ділове
                 new Subdivision { Name = "ВІПС \"Великий Бичків\"", ParentId = vpsDilove.Id, SortOrder = 1, IsActive = true },
-                new Subdivision { Name = "ВІПС \"Ділове\"", ParentId = vpsDilove.Id, SortOrder = 2, IsActive = true },
+                new Subdivision { Name = "ВПС \"Ділове\"", ParentId = vpsDilove.Id, SortOrder = 2, IsActive = true },
                 new Subdivision { Name = "ВІПС \"Богдан\"", ParentId = vpsDilove.Id, SortOrder = 3, IsActive = true },
             };
 

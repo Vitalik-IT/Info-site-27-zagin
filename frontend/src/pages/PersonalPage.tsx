@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, Fragment } from 'react';
+import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
@@ -36,9 +36,19 @@ export default function PersonalPage() {
   const [articles, setArticles] = useState<ArticleItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Filter state
-  const [filterSubdivisionId, setFilterSubdivisionId] = useState<number | undefined>(undefined);
-  const [filterInspectorId, setFilterInspectorId] = useState<number | undefined>(undefined);
+  // Filter state — default to logged-in user's subdivision and inspector
+  const [filterSubdivisionId, setFilterSubdivisionId] = useState<number | undefined>(user?.subdivisionId || undefined);
+  const [filterInspectorId, setFilterInspectorId] = useState<number | undefined>(user?.inspectorId || undefined);
+  const [filtersInitialized, setFiltersInitialized] = useState(!!user?.subdivisionId);
+
+  // Set filters when user data becomes available (e.g. after page refresh)
+  useEffect(() => {
+    if (!filtersInitialized && user) {
+      if (user.subdivisionId) setFilterSubdivisionId(user.subdivisionId);
+      if (user.inspectorId) setFilterInspectorId(user.inspectorId);
+      setFiltersInitialized(true);
+    }
+  }, [user, filtersInitialized]);
 
   // Modal state
   const [showFormModal, setShowFormModal] = useState(false);
@@ -80,8 +90,13 @@ export default function PersonalPage() {
     loadInspectors();
   }, [filterSubdivisionId]);
 
-  // Reset inspector filter when subdivision changes
+  // Reset inspector filter when subdivision changes (but not on initial mount)
+  const isFirstRender = useRef(true);
   useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
     setFilterInspectorId(undefined);
   }, [filterSubdivisionId]);
 

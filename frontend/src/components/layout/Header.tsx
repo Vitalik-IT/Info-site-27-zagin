@@ -29,8 +29,9 @@ export default function Header() {
     <header className="bg-bg-card border-b border-border-card">
       <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-3">
+          <img src="/images/logo-dpsu.png" alt="Логотип ДПСУ" className="h-10 w-10 object-contain" />
           <h1 className="text-lg font-bold text-accent-green">
-            ПМО 27 прикордонного загону
+            ГМО 27 прикордонного загону
           </h1>
         </Link>
 
