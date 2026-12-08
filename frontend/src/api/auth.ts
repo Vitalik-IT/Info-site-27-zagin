@@ -28,4 +28,9 @@ export const authApi = {
     const response = await apiClient.post<User>('/auth/link-inspector', { inspectorId });
     return response.data;
   },
+
+  changeCredentials: async (data: { currentPassword: string; newLogin?: string; newPassword?: string }): Promise<AuthResponse> => {
+    const response = await apiClient.put<AuthResponse>('/auth/change-credentials', data);
+    return response.data;
+  },
 };

@@ -17,26 +17,41 @@ public class AdminController : ControllerBase
     // ─── Users ───
 
     [HttpGet("users")]
-    public async Task<IActionResult> GetUsers()
+    public async Task<IActionResult> GetUsers([FromQuery] int page = 0, [FromQuery] int pageSize = 20)
     {
-        var users = await _db.Users
+        var query = _db.Users
             .Include(u => u.Role)
             .Include(u => u.Subdivision)
             .Include(u => u.Inspector)
-            .OrderBy(u => u.Id)
+            .OrderBy(u => u.Id);
+
+        if (page > 0)
+        {
+            var totalCount = await _db.Users.CountAsync();
+            var items = await query
+                .Skip((page - 1) * pageSize).Take(pageSize)
+                .Select(u => new
+                {
+                    u.Id, u.Login, RoleId = u.RoleId, RoleName = u.Role.Name,
+                    SubdivisionId = u.SubdivisionId,
+                    SubdivisionName = u.Subdivision != null ? u.Subdivision.Name : null,
+                    InspectorId = u.Inspector != null ? (int?)u.Inspector.Id : null,
+                    InspectorName = u.Inspector != null ? $"{u.Inspector.LastName} {u.Inspector.FirstName} {u.Inspector.Patronymic}".Trim() : null,
+                    u.IsActive,
+                }).ToListAsync();
+            return Ok(new { items, totalCount, page, pageSize, totalPages = (int)Math.Ceiling((double)totalCount / pageSize) });
+        }
+
+        var users = await query
             .Select(u => new
             {
-                u.Id,
-                u.Login,
-                RoleId = u.RoleId,
-                RoleName = u.Role.Name,
+                u.Id, u.Login, RoleId = u.RoleId, RoleName = u.Role.Name,
                 SubdivisionId = u.SubdivisionId,
                 SubdivisionName = u.Subdivision != null ? u.Subdivision.Name : null,
                 InspectorId = u.Inspector != null ? (int?)u.Inspector.Id : null,
                 InspectorName = u.Inspector != null ? $"{u.Inspector.LastName} {u.Inspector.FirstName} {u.Inspector.Patronymic}".Trim() : null,
                 u.IsActive,
-            })
-            .ToListAsync();
+            }).ToListAsync();
 
         return Ok(users);
     }
@@ -44,8 +59,14 @@ public class AdminController : ControllerBase
     [HttpPost("users")]
     public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest request)
     {
+        if (string.IsNullOrWhiteSpace(request.Login) || request.Login.Trim().Length < 3)
+            return BadRequest(new { error = "Логін повинен містити мінімум 3 символи" });
+
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 6)
+            return BadRequest(new { error = "Пароль повинен містити мінімум 6 символів" });
+
         if (await _db.Users.AnyAsync(u => u.Login == request.Login))
-            return BadRequest("Користувач з таким логіном вже існує");
+            return BadRequest(new { error = "Користувач з таким логіном вже існує" });
 
         var user = new User
         {
@@ -236,7 +257,7 @@ public class AdminController : ControllerBase
         {
             var parent = await _db.Subdivisions.FindAsync(request.ParentId.Value);
             if (parent == null)
-                return BadRequest("Батьківський підрозділ не знайдено");
+                return BadRequest(new { error = "Батьківський підрозділ не знайдено" });
         }
 
         var subdivision = new Subdivision
@@ -277,10 +298,10 @@ public class AdminController : ControllerBase
         if (subdivision == null) return NotFound();
 
         if (subdivision.Inspectors.Any())
-            return BadRequest($"Неможливо видалити: підрозділ має {subdivision.Inspectors.Count} інспектор(ів)");
+            return BadRequest(new { error = $"Неможливо видалити: підрозділ має {subdivision.Inspectors.Count} інспектор(ів)" });
 
         if (subdivision.Children.Any(c => c.IsActive))
-            return BadRequest($"Неможливо видалити: підрозділ має {subdivision.Children.Count(c => c.IsActive)} дочірніх підрозділів");
+            return BadRequest(new { error = $"Неможливо видалити: підрозділ має {subdivision.Children.Count(c => c.IsActive)} дочірніх підрозділів" });
 
         subdivision.IsActive = false;
         await _db.SaveChangesAsync();

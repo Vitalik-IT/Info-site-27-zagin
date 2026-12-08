@@ -17,10 +17,25 @@ export interface DocumentCategoryItem {
   documentCount: number;
 }
 
+export interface PaginatedResponse<T> {
+  items: T[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
 export const documentsApi = {
   getAll: async (categoryId?: number): Promise<DocumentListItem[]> => {
     const params = categoryId ? { categoryId } : {};
     const response = await apiClient.get<DocumentListItem[]>('/documents', { params });
+    return response.data;
+  },
+
+  getAllPaginated: async (params: { categoryId?: number; page: number; pageSize?: number }): Promise<PaginatedResponse<DocumentListItem>> => {
+    const response = await apiClient.get<PaginatedResponse<DocumentListItem>>('/documents', {
+      params: { ...params, pageSize: params.pageSize || 20 },
+    });
     return response.data;
   },
 

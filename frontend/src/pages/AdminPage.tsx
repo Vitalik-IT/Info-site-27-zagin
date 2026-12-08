@@ -2,6 +2,11 @@ import { useState, useEffect, useCallback, Fragment } from 'react';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
+import ConfirmDialog from '../components/common/ConfirmDialog';
+import LoadingSpinner from '../components/common/LoadingSpinner';
+import { useConfirm } from '../hooks/useConfirm';
+import { useToastStore } from '../store/toastStore';
+import { formatTimestamp } from '../utils/formatting';
 import { adminApi } from '../api/admin';
 import type { UserItem, RoleItem, AuditLogItem, PageBackgroundItem, AdminSubdivisionItem, AdminInspectorItem } from '../api/admin';
 import { subdivisionsApi } from '../api/subdivisions';
@@ -19,15 +24,12 @@ const PAGE_NAME_OPTIONS = [
   { value: 'admin', label: 'Адмін-панель (admin)' },
 ];
 
-function formatTimestamp(ts: string): string {
-  const d = new Date(ts);
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
 export default function AdminPage() {
+  const addToast = useToastStore((s) => s.addToast);
+  const { confirm, confirmProps } = useConfirm();
   const [activeTab, setActiveTab] = useState<Tab>('users');
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // --- Shared reference data ---
   const [roles, setRoles] = useState<RoleItem[]>([]);
@@ -86,10 +88,10 @@ export default function AdminPage() {
 
   // Load reference data once
   useEffect(() => {
-    adminApi.getRoles().then(setRoles).catch((e) => console.error('Failed to fetch roles', e));
-    subdivisionsApi.getAll().then(setSubdivisions).catch((e) => console.error('Failed to fetch subdivisions', e));
-    adminApi.getSubdivisions().then(setAllSubdivisions).catch((e) => console.error('Failed to fetch all subdivisions', e));
-    adminApi.getInspectors().then(setInspectors).catch((e) => console.error('Failed to fetch inspectors', e));
+    adminApi.getRoles().then(setRoles).catch(() => addToast('error', 'Не вдалося завантажити ролі'));
+    subdivisionsApi.getAll().then(setSubdivisions).catch(() => addToast('error', 'Не вдалося завантажити підрозділи'));
+    adminApi.getSubdivisions().then(setAllSubdivisions).catch(() => addToast('error', 'Не вдалося завантажити підрозділи'));
+    adminApi.getInspectors().then(setInspectors).catch(() => addToast('error', 'Не вдалося завантажити інспекторів'));
   }, []);
 
   // Set default role when roles load
@@ -115,8 +117,11 @@ export default function AdminPage() {
         const data = await adminApi.getSubdivisions();
         setAdminSubdivisions(data);
       }
-    } catch (err) {
-      console.error('Failed to fetch tab data', err);
+      setFetchError(null);
+    } catch (err: any) {
+      const msg = err?.userMessage || 'Не вдалося завантажити дані вкладки';
+      setFetchError(msg);
+      addToast('error', msg);
     } finally {
       setLoading(false);
     }
@@ -128,6 +133,14 @@ export default function AdminPage() {
 
   // --- User actions ---
   const handleAddUser = async () => {
+    if (newLogin.trim().length < 3) {
+      addToast('error', 'Логін повинен містити мінімум 3 символи');
+      return;
+    }
+    if (newPassword.length < 6) {
+      addToast('error', 'Пароль повинен містити мінімум 6 символів');
+      return;
+    }
     try {
       await adminApi.createUser({
         login: newLogin,
@@ -143,9 +156,10 @@ export default function AdminPage() {
       setNewSubdivisionId(null);
       setNewInspectorId(null);
       adminApi.getInspectors().then(setInspectors).catch(() => {});
+      addToast('success', 'Користувача створено');
       fetchTabData();
-    } catch (err) {
-      console.error('Failed to create user', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося створити користувача');
     }
   };
 
@@ -170,9 +184,10 @@ export default function AdminPage() {
       setShowEditUser(false);
       setEditingUser(null);
       adminApi.getInspectors().then(setInspectors).catch(() => {});
+      addToast('success', 'Користувача оновлено');
       fetchTabData();
-    } catch (err) {
-      console.error('Failed to update user', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося оновити користувача');
     }
   };
 
@@ -189,8 +204,9 @@ export default function AdminPage() {
       setShowResetPassword(false);
       setEditingUser(null);
       setResetPwdValue('');
-    } catch (err) {
-      console.error('Failed to reset password', err);
+      addToast('success', 'Пароль скинуто');
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося скинути пароль');
     }
   };
 
@@ -198,8 +214,8 @@ export default function AdminPage() {
     try {
       await adminApi.toggleUser(user.id);
       fetchTabData();
-    } catch (err) {
-      console.error('Failed to toggle user', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося змінити статус користувача');
     }
   };
 
@@ -211,9 +227,10 @@ export default function AdminPage() {
       setShowUploadBg(false);
       setUploadFile(null);
       setUploadPageName('home');
+      addToast('success', 'Фон завантажено');
       fetchTabData();
-    } catch (err) {
-      console.error('Failed to upload background', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося завантажити фон');
     }
   };
 
@@ -221,18 +238,20 @@ export default function AdminPage() {
     try {
       await adminApi.toggleBackground(bg.id);
       fetchTabData();
-    } catch (err) {
-      console.error('Failed to toggle background', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося змінити статус фону');
     }
   };
 
   const handleDeleteBackground = async (bg: PageBackgroundItem) => {
-    if (!window.confirm(`Видалити фон "${bg.pageName}" (${bg.imagePath})?`)) return;
+    const ok = await confirm('Видалити фон?', `Видалити фон "${bg.pageName}" (${bg.imagePath})?`, 'danger');
+    if (!ok) return;
     try {
       await adminApi.deleteBackground(bg.id);
+      addToast('success', 'Фон видалено');
       fetchTabData();
-    } catch (err) {
-      console.error('Failed to delete background', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося видалити фон');
     }
   };
 
@@ -279,8 +298,9 @@ export default function AdminPage() {
       // Also refresh shared subdivisions reference
       subdivisionsApi.getAll().then(setSubdivisions).catch(() => {});
       adminApi.getSubdivisions().then(setAllSubdivisions).catch(() => {});
-    } catch (err) {
-      console.error('Failed to create subdivision', err);
+      addToast('success', 'Підрозділ створено');
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося створити підрозділ');
     }
   };
 
@@ -298,28 +318,31 @@ export default function AdminPage() {
       fetchTabData();
       subdivisionsApi.getAll().then(setSubdivisions).catch(() => {});
       adminApi.getSubdivisions().then(setAllSubdivisions).catch(() => {});
-    } catch (err) {
-      console.error('Failed to update subdivision', err);
+      addToast('success', 'Підрозділ оновлено');
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося оновити підрозділ');
     }
   };
 
   const handleDeleteSub = async (sub: AdminSubdivisionItem) => {
     if (sub.inspectorCount > 0) {
-      window.alert(`Неможливо видалити "${sub.name}": має ${sub.inspectorCount} інспектор(ів). Спочатку перемістіть або видаліть інспекторів.`);
+      addToast('error', `Неможливо видалити "${sub.name}": має ${sub.inspectorCount} інспектор(ів). Спочатку перемістіть або видаліть інспекторів.`);
       return;
     }
     if (sub.childrenCount > 0) {
-      window.alert(`Неможливо видалити "${sub.name}": має ${sub.childrenCount} дочірніх підрозділів. Спочатку видаліть їх.`);
+      addToast('error', `Неможливо видалити "${sub.name}": має ${sub.childrenCount} дочірніх підрозділів. Спочатку видаліть їх.`);
       return;
     }
-    if (!window.confirm(`Видалити підрозділ "${sub.name}"?`)) return;
+    const ok = await confirm('Видалити підрозділ?', `Видалити підрозділ "${sub.name}"?`, 'danger');
+    if (!ok) return;
     try {
       await adminApi.deleteSubdivision(sub.id);
+      addToast('success', 'Підрозділ видалено');
       fetchTabData();
       subdivisionsApi.getAll().then(setSubdivisions).catch(() => {});
       adminApi.getSubdivisions().then(setAllSubdivisions).catch(() => {});
-    } catch (err) {
-      console.error('Failed to delete subdivision', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося видалити підрозділ');
     }
   };
 
@@ -330,8 +353,8 @@ export default function AdminPage() {
       setStaffingEdits(data);
       setStaffingSubName(sub.name);
       setShowStaffingModal(true);
-    } catch (err) {
-      console.error('Failed to load staffing', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося завантажити укомплектованість');
     }
   };
 
@@ -339,8 +362,9 @@ export default function AdminPage() {
     try {
       await Promise.all(staffingEdits.map(st => staffingApi.update(st.id, { authorized: st.authorized, actual: st.actual })));
       setShowStaffingModal(false);
-    } catch (err) {
-      console.error('Failed to save staffing', err);
+      addToast('success', 'Укомплектованість збережено');
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося зберегти укомплектованість');
     }
   };
 
@@ -391,8 +415,15 @@ export default function AdminPage() {
 
         {/* Tab content */}
         {loading ? (
-          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center text-text-secondary">
-            Завантаження...
+          <div className="bg-bg-card border border-border-card rounded-xl p-8">
+            <LoadingSpinner size="lg" text="Завантаження..." />
+          </div>
+        ) : fetchError ? (
+          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center">
+            <p className="text-accent-red mb-4">{fetchError}</p>
+            <button onClick={fetchTabData} className="px-4 py-2 bg-accent-green text-bg-primary rounded-lg text-sm font-semibold hover:bg-accent-green/90 transition-colors">
+              Спробувати знову
+            </button>
           </div>
         ) : (
           <>
@@ -1210,6 +1241,8 @@ export default function AdminPage() {
             </div>
           </div>
         </Modal>
+
+        <ConfirmDialog {...confirmProps} />
       </main>
     </PageWrapper>
   );

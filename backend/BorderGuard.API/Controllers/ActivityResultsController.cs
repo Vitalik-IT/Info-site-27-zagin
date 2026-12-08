@@ -20,7 +20,9 @@ public class ActivityResultsController : ControllerBase
         [FromQuery] int? subdivisionId,
         [FromQuery] int? inspectorId,
         [FromQuery] DateTime? from,
-        [FromQuery] DateTime? to)
+        [FromQuery] DateTime? to,
+        [FromQuery] int page = 0,
+        [FromQuery] int pageSize = 20)
     {
         var query = _db.ActivityResults
             .Include(a => a.Inspector)
@@ -43,7 +45,9 @@ public class ActivityResultsController : ControllerBase
             query = query.Where(a => a.PeriodEnd <= toUtc);
         }
 
-        var results = await query.OrderByDescending(a => a.PeriodStart).Select(a => new ActivityResultListDto
+        var ordered = query.OrderByDescending(a => a.PeriodStart);
+
+        var projection = ordered.Select(a => new ActivityResultListDto
         {
             Id = a.Id,
             InspectorId = a.InspectorId,
@@ -57,9 +61,19 @@ public class ActivityResultsController : ControllerBase
             RealizedInfoCount = a.RealizedInfoCount,
             TotalDetentions = a.DetentionResults.Sum(d => d.Count),
             UpdatedAt = a.UpdatedAt,
-        }).ToListAsync();
+        });
 
-        return Ok(results);
+        if (page > 0)
+        {
+            var totalCount = await query.CountAsync();
+            var items = await projection.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            return Ok(new BorderGuard.Core.DTOs.PaginatedResult<ActivityResultListDto>
+            {
+                Items = items, TotalCount = totalCount, Page = page, PageSize = pageSize
+            });
+        }
+
+        return Ok(await projection.ToListAsync());
     }
 
     [HttpGet("{id}")]
@@ -105,35 +119,28 @@ public class ActivityResultsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] ActivityResultCreateDto dto)
     {
-        try
+        var entity = new ActivityResult
         {
-            var entity = new ActivityResult
+            InspectorId = dto.InspectorId,
+            SubdivisionId = dto.SubdivisionId,
+            PeriodStart = DateTime.SpecifyKind(dto.PeriodStart, DateTimeKind.Utc),
+            PeriodEnd = DateTime.SpecifyKind(dto.PeriodEnd, DateTimeKind.Utc),
+            ReceivedInfoCount = dto.ReceivedInfoCount,
+            VerifiedInfoCount = dto.VerifiedInfoCount,
+            RealizedInfoCount = dto.RealizedInfoCount,
+            NonRealizationReasons = dto.NonRealizationReasons,
+            OtherWork = dto.OtherWork,
+            PreventiveWork = dto.PreventiveWork,
+            DetentionResults = (dto.DetentionResults ?? new()).Select(d => new DetentionResult
             {
-                InspectorId = dto.InspectorId,
-                SubdivisionId = dto.SubdivisionId,
-                PeriodStart = DateTime.SpecifyKind(dto.PeriodStart, DateTimeKind.Utc),
-                PeriodEnd = DateTime.SpecifyKind(dto.PeriodEnd, DateTimeKind.Utc),
-                ReceivedInfoCount = dto.ReceivedInfoCount,
-                VerifiedInfoCount = dto.VerifiedInfoCount,
-                RealizedInfoCount = dto.RealizedInfoCount,
-                NonRealizationReasons = dto.NonRealizationReasons,
-                OtherWork = dto.OtherWork,
-                PreventiveWork = dto.PreventiveWork,
-                DetentionResults = (dto.DetentionResults ?? new()).Select(d => new DetentionResult
-                {
-                    ArticleId = d.ArticleId,
-                    Count = d.Count,
-                }).ToList(),
-            };
+                ArticleId = d.ArticleId,
+                Count = d.Count,
+            }).ToList(),
+        };
 
-            _db.ActivityResults.Add(entity);
-            await _db.SaveChangesAsync();
-            return Ok(new { id = entity.Id });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new { error = ex.Message, inner = ex.InnerException?.Message });
-        }
+        _db.ActivityResults.Add(entity);
+        await _db.SaveChangesAsync();
+        return Ok(new { id = entity.Id });
     }
 
     [Authorize(Policy = "ChiefOrAdmin")]

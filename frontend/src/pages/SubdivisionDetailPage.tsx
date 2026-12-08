@@ -3,6 +3,11 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
+import ConfirmDialog from '../components/common/ConfirmDialog';
+import LoadingSpinner from '../components/common/LoadingSpinner';
+import { useConfirm } from '../hooks/useConfirm';
+import { useToastStore } from '../store/toastStore';
+import { getBarColor, getTextColor } from '../utils/formatting';
 import { useAuthStore } from '../store/authStore';
 import { subdivisionsApi } from '../api/subdivisions';
 import { inspectorsApi, positionsApi } from '../api/inspectors';
@@ -55,6 +60,9 @@ export default function SubdivisionDetailPage() {
   const [formVehicleIds, setFormVehicleIds] = useState<number[]>([]);
   const { user } = useAuthStore();
   const canEdit = user?.role === 'Admin' || user?.role === 'Chief';
+  const addToast = useToastStore((s) => s.addToast);
+  const { confirm, confirmProps } = useConfirm();
+  const [error, setError] = useState<string | null>(null);
 
   // Staffing edit state
   const [showStaffingModal, setShowStaffingModal] = useState(false);
@@ -78,6 +86,7 @@ export default function SubdivisionDetailPage() {
 
   const fetchData = async () => {
     if (!id) return;
+    setError(null);
     try {
       const [subData, posData] = await Promise.all([
         subdivisionsApi.getById(Number(id)),
@@ -85,8 +94,10 @@ export default function SubdivisionDetailPage() {
       ]);
       setSubdivision(subData);
       setPositions(posData);
-    } catch (err) {
-      console.error('Failed to fetch', err);
+    } catch (err: any) {
+      const msg = err?.userMessage || 'Не вдалося завантажити дані підрозділу';
+      setError(msg);
+      addToast('error', msg);
     } finally {
       setLoading(false);
     }
@@ -137,9 +148,15 @@ export default function SubdivisionDetailPage() {
   };
 
   const handleDelete = async (inspId: number) => {
-    if (!confirm('Видалити інспектора?')) return;
-    await inspectorsApi.delete(inspId);
-    fetchData();
+    const ok = await confirm('Видалити інспектора?', 'Цю дію неможливо скасувати.', 'danger');
+    if (!ok) return;
+    try {
+      await inspectorsApi.delete(inspId);
+      addToast('success', 'Інспектора видалено');
+      fetchData();
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося видалити інспектора');
+    }
   };
 
   // Staffing edit handlers
@@ -158,9 +175,10 @@ export default function SubdivisionDetailPage() {
     try {
       await Promise.all(staffingEdits.map(st => staffingApi.update(st.id, { authorized: st.authorized, actual: st.actual })));
       setShowStaffingModal(false);
+      addToast('success', 'Укомплектованість збережено');
       fetchData();
-    } catch (err) {
-      console.error('Failed to save staffing', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося зберегти укомплектованість');
     }
   };
 
@@ -204,9 +222,15 @@ export default function SubdivisionDetailPage() {
   };
 
   const handleDeleteVehicle = async (vehicleId: number) => {
-    if (!confirm('Видалити техніку?')) return;
-    await vehiclesApi.delete(vehicleId);
-    fetchData();
+    const ok = await confirm('Видалити техніку?', 'Цю дію неможливо скасувати.', 'danger');
+    if (!ok) return;
+    try {
+      await vehiclesApi.delete(vehicleId);
+      addToast('success', 'Техніку видалено');
+      fetchData();
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося видалити техніку');
+    }
   };
 
   // Inspector detail handlers
@@ -219,8 +243,8 @@ export default function SubdivisionDetailPage() {
       setInspectorDetail(detail);
       setInspectorActivities(activities);
       setShowInspectorDetail(true);
-    } catch (err) {
-      console.error('Failed to fetch inspector', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося завантажити дані інспектора');
     }
   };
 
@@ -233,8 +257,8 @@ export default function SubdivisionDetailPage() {
       setInspectorDetail(updated);
       setShowAddLicense(false);
       setLicenseForm(emptyLicenseForm);
-    } catch (err) {
-      console.error('Failed to add license', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося додати посвідчення');
     }
   };
 
@@ -244,8 +268,8 @@ export default function SubdivisionDetailPage() {
       await inspectorsApi.removeDriverLicense(inspectorDetail.id, licenseId);
       const updated = await inspectorsApi.getById(inspectorDetail.id);
       setInspectorDetail(updated);
-    } catch (err) {
-      console.error('Failed to remove license', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося видалити посвідчення');
     }
   };
 
@@ -257,8 +281,8 @@ export default function SubdivisionDetailPage() {
       setInspectorDetail(updated);
       setAssignVehicleId('');
       fetchData();
-    } catch (err) {
-      console.error('Failed to assign vehicle', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося закріпити техніку');
     }
   };
 
@@ -269,8 +293,8 @@ export default function SubdivisionDetailPage() {
       const updated = await inspectorsApi.getById(inspectorDetail.id);
       setInspectorDetail(updated);
       fetchData();
-    } catch (err) {
-      console.error('Failed to unassign vehicle', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося відкріпити техніку');
     }
   };
 
@@ -293,17 +317,6 @@ export default function SubdivisionDetailPage() {
     }
   };
 
-  const getBarColor = (pct: number) => {
-    if (pct >= 100) return 'bg-accent-green';
-    if (pct >= 50) return 'bg-accent-yellow';
-    return 'bg-accent-red';
-  };
-
-  const getTextColor = (pct: number) => {
-    if (pct >= 100) return 'text-accent-green';
-    if (pct >= 50) return 'text-accent-yellow';
-    return 'text-accent-red';
-  };
 
   const vehicleTypes = [
     { id: 1, name: 'Легковий автомобіль' },
@@ -321,7 +334,22 @@ export default function SubdivisionDetailPage() {
     return (
       <PageWrapper pageName="home"><Header />
         <main className="max-w-7xl mx-auto px-4 py-8">
-          <div className="text-center text-text-secondary py-20">Завантаження...</div>
+          <div className="py-20"><LoadingSpinner size="lg" text="Завантаження..." /></div>
+        </main>
+      </PageWrapper>
+    );
+  }
+
+  if (error) {
+    return (
+      <PageWrapper pageName="home"><Header />
+        <main className="max-w-7xl mx-auto px-4 py-8">
+          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center">
+            <p className="text-accent-red mb-4">{error}</p>
+            <button onClick={fetchData} className="px-4 py-2 bg-accent-green text-bg-primary rounded-lg text-sm font-semibold hover:bg-accent-green/90 transition-colors">
+              Спробувати знову
+            </button>
+          </div>
         </main>
       </PageWrapper>
     );
@@ -1100,6 +1128,7 @@ export default function SubdivisionDetailPage() {
             </div>
           )}
         </Modal>
+        <ConfirmDialog {...confirmProps} />
       </main>
     </PageWrapper>
   );

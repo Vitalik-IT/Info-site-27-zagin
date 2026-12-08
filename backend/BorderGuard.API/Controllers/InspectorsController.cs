@@ -20,7 +20,7 @@ public class InspectorsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] int? subdivisionId)
+    public async Task<IActionResult> GetAll([FromQuery] int? subdivisionId, [FromQuery] int page = 0, [FromQuery] int pageSize = 20)
     {
         var query = _context.Inspectors
             .Include(i => i.Position)
@@ -30,7 +30,7 @@ public class InspectorsController : ControllerBase
         if (subdivisionId.HasValue)
             query = query.Where(i => i.SubdivisionId == subdivisionId.Value);
 
-        var inspectors = await query
+        var projection = query
             .OrderBy(i => i.Position.SortOrder)
             .Select(i => new InspectorListDto
             {
@@ -45,10 +45,19 @@ public class InspectorsController : ControllerBase
                 Patronymic = i.Patronymic,
                 AppointmentDate = i.AppointmentDate,
                 IsVacant = i.IsVacant
-            })
-            .ToListAsync();
+            });
 
-        return Ok(inspectors);
+        if (page > 0)
+        {
+            var totalCount = await query.CountAsync();
+            var items = await projection.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            return Ok(new BorderGuard.Core.DTOs.PaginatedResult<InspectorListDto>
+            {
+                Items = items, TotalCount = totalCount, Page = page, PageSize = pageSize
+            });
+        }
+
+        return Ok(await projection.ToListAsync());
     }
 
     [HttpGet("{id}")]

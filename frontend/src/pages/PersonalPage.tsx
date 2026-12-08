@@ -2,6 +2,11 @@ import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
+import ConfirmDialog from '../components/common/ConfirmDialog';
+import LoadingSpinner from '../components/common/LoadingSpinner';
+import Pagination from '../components/common/Pagination';
+import { useConfirm } from '../hooks/useConfirm';
+import { useToastStore } from '../store/toastStore';
 import { useAuthStore } from '../store/authStore';
 import { activityResultsApi, articlesApi } from '../api/activityResults';
 import type { ActivityResultListItem, ActivityResultCreateData, ArticleItem } from '../api/activityResults';
@@ -28,6 +33,15 @@ const emptyForm: ActivityResultCreateData = {
 export default function PersonalPage() {
   const { user } = useAuthStore();
   const canEdit = user?.role === 'Admin' || user?.role === 'Chief';
+  const addToast = useToastStore((s) => s.addToast);
+  const { confirm, confirmProps } = useConfirm();
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const pageSize = 20;
 
   // Data state
   const [results, setResults] = useState<ActivityResultListItem[]>([]);
@@ -70,8 +84,8 @@ export default function PersonalPage() {
         ]);
         setAllSubdivisions(subData);
         setArticles(artData.filter((a) => a.isActive));
-      } catch (err) {
-        console.error('Failed to load initial data', err);
+      } catch (err: any) {
+        addToast('error', err?.userMessage || 'Не вдалося завантажити початкові дані');
       }
     };
     loadInitial();
@@ -83,8 +97,8 @@ export default function PersonalPage() {
       try {
         const data = await inspectorsApi.getAll(filterSubdivisionId);
         setInspectors(data.filter((i) => !i.isVacant));
-      } catch (err) {
-        console.error('Failed to load inspectors', err);
+      } catch (err: any) {
+        addToast('error', err?.userMessage || 'Не вдалося завантажити інспекторів');
       }
     };
     loadInspectors();
@@ -98,23 +112,32 @@ export default function PersonalPage() {
       return;
     }
     setFilterInspectorId(undefined);
+    setCurrentPage(1);
   }, [filterSubdivisionId]);
 
   // Load results based on filters
-  const fetchResults = useCallback(async () => {
+  const fetchResults = useCallback(async (page = currentPage) => {
     setLoading(true);
     try {
-      const data = await activityResultsApi.getAll({
+      const data = await activityResultsApi.getAllPaginated({
         subdivisionId: filterSubdivisionId,
         inspectorId: filterInspectorId,
+        page,
+        pageSize,
       });
-      setResults(data);
-    } catch (err) {
-      console.error('Failed to load results', err);
+      setResults(data.items);
+      setTotalCount(data.totalCount);
+      setTotalPages(data.totalPages);
+      setCurrentPage(data.page);
+      setFetchError(null);
+    } catch (err: any) {
+      const msg = err?.userMessage || 'Не вдалося завантажити результати';
+      setFetchError(msg);
+      addToast('error', msg);
     } finally {
       setLoading(false);
     }
-  }, [filterSubdivisionId, filterInspectorId]);
+  }, [filterSubdivisionId, filterInspectorId, currentPage]);
 
   useEffect(() => {
     fetchResults();
@@ -130,8 +153,8 @@ export default function PersonalPage() {
       try {
         const data = await inspectorsApi.getAll(form.subdivisionId);
         setFormInspectors(data.filter((i) => !i.isVacant));
-      } catch (err) {
-        console.error('Failed to load form inspectors', err);
+      } catch (err: any) {
+        addToast('error', err?.userMessage || 'Не вдалося завантажити інспекторів форми');
       }
     };
     loadFormInspectors();
@@ -173,8 +196,8 @@ export default function PersonalPage() {
       });
       setDetentionCounts(counts);
       setShowFormModal(true);
-    } catch (err) {
-      console.error('Failed to load detail for edit', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося завантажити деталі для редагування');
     }
   };
 
@@ -183,8 +206,8 @@ export default function PersonalPage() {
       const detail = await activityResultsApi.getById(id);
       setViewDetail(detail);
       setShowViewModal(true);
-    } catch (err) {
-      console.error('Failed to load detail', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося завантажити деталі');
     }
   };
 
@@ -207,21 +230,24 @@ export default function PersonalPage() {
         await activityResultsApi.create(payload);
       }
       setShowFormModal(false);
+      addToast('success', editingId ? 'Результат оновлено' : 'Результат створено');
       fetchResults();
-    } catch (err) {
-      console.error('Failed to save', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося зберегти');
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Видалити результат діяльності?')) return;
+    const ok = await confirm('Видалити результат діяльності?', 'Цю дію неможливо скасувати.', 'danger');
+    if (!ok) return;
     try {
       await activityResultsApi.delete(id);
+      addToast('success', 'Результат видалено');
       fetchResults();
-    } catch (err) {
-      console.error('Failed to delete', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося видалити');
     }
   };
 
@@ -233,7 +259,7 @@ export default function PersonalPage() {
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-text-primary mb-2">
             <span className="text-6xl font-bold text-text-secondary/10 mr-3">03</span>
-            Персональний кабінет
+            Результати діяльності
           </h2>
           <p className="text-text-secondary">Результати діяльності інспекторів</p>
         </div>
@@ -291,12 +317,19 @@ export default function PersonalPage() {
         <div className="bg-bg-card border border-border-card rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-border-card">
             <h3 className="text-lg font-semibold text-text-primary">
-              Результати діяльності ({results.length})
+              Результати діяльності ({totalCount})
             </h3>
           </div>
 
           {loading ? (
-            <div className="p-8 text-center text-text-secondary">Завантаження...</div>
+            <div className="p-8"><LoadingSpinner size="lg" text="Завантаження..." /></div>
+          ) : fetchError ? (
+            <div className="p-8 text-center">
+              <p className="text-accent-red mb-4">{fetchError}</p>
+              <button onClick={() => fetchResults()} className="px-4 py-2 bg-accent-green text-bg-primary rounded-lg text-sm font-semibold hover:bg-accent-green/90 transition-colors">
+                Спробувати знову
+              </button>
+            </div>
           ) : results.length === 0 ? (
             <div className="p-8 text-center text-text-secondary">Немає результатів</div>
           ) : (
@@ -356,6 +389,13 @@ export default function PersonalPage() {
               </table>
             </div>
           )}
+          <Pagination
+            page={currentPage}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            pageSize={pageSize}
+            onPageChange={(p) => { setCurrentPage(p); fetchResults(p); }}
+          />
         </div>
 
         {/* Add/Edit Modal */}
@@ -632,6 +672,7 @@ export default function PersonalPage() {
             </div>
           )}
         </Modal>
+        <ConfirmDialog {...confirmProps} />
       </main>
     </PageWrapper>
   );

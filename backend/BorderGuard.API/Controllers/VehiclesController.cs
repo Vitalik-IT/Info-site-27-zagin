@@ -20,7 +20,7 @@ public class VehiclesController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] int? subdivisionId)
+    public async Task<IActionResult> GetAll([FromQuery] int? subdivisionId, [FromQuery] int page = 0, [FromQuery] int pageSize = 20)
     {
         var query = _context.Vehicles
             .Include(v => v.VehicleType)
@@ -30,7 +30,7 @@ public class VehiclesController : ControllerBase
         if (subdivisionId.HasValue)
             query = query.Where(v => v.SubdivisionId == subdivisionId.Value);
 
-        var vehicles = await query
+        var projection = query
             .OrderBy(v => v.Brand).ThenBy(v => v.Model)
             .Select(v => new VehicleDto
             {
@@ -49,10 +49,19 @@ public class VehiclesController : ControllerBase
                     InspectorId = iv.InspectorId,
                     FullName = $"{iv.Inspector.LastName} {iv.Inspector.FirstName} {iv.Inspector.Patronymic}".Trim()
                 }).ToList()
-            })
-            .ToListAsync();
+            });
 
-        return Ok(vehicles);
+        if (page > 0)
+        {
+            var totalCount = await query.CountAsync();
+            var items = await projection.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            return Ok(new BorderGuard.Core.DTOs.PaginatedResult<VehicleDto>
+            {
+                Items = items, TotalCount = totalCount, Page = page, PageSize = pageSize
+            });
+        }
+
+        return Ok(await projection.ToListAsync());
     }
 
     [HttpGet("{id}")]

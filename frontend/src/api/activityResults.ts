@@ -52,6 +52,14 @@ export interface ArticleItem {
   isActive: boolean;
 }
 
+export interface PaginatedResponse<T> {
+  items: T[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
 export const activityResultsApi = {
   getAll: async (params?: {
     subdivisionId?: number;
@@ -60,6 +68,20 @@ export const activityResultsApi = {
     to?: string;
   }): Promise<ActivityResultListItem[]> => {
     const response = await apiClient.get<ActivityResultListItem[]>('/activityresults', { params });
+    return response.data;
+  },
+
+  getAllPaginated: async (params: {
+    subdivisionId?: number;
+    inspectorId?: number;
+    from?: string;
+    to?: string;
+    page: number;
+    pageSize?: number;
+  }): Promise<PaginatedResponse<ActivityResultListItem>> => {
+    const response = await apiClient.get<PaginatedResponse<ActivityResultListItem>>('/activityresults', {
+      params: { ...params, pageSize: params.pageSize || 20 },
+    });
     return response.data;
   },
 

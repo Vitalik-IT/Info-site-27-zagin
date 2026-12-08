@@ -23,7 +23,7 @@ public class DocumentsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] int? categoryId)
+    public async Task<IActionResult> GetAll([FromQuery] int? categoryId, [FromQuery] int page = 0, [FromQuery] int pageSize = 20)
     {
         var query = _db.Documents
             .Include(d => d.Category)
@@ -33,7 +33,7 @@ public class DocumentsController : ControllerBase
         if (categoryId.HasValue)
             query = query.Where(d => d.CategoryId == categoryId.Value);
 
-        var docs = await query
+        var projection = query
             .OrderByDescending(d => d.UploadedAt)
             .Select(d => new DocumentListDto
             {
@@ -44,10 +44,19 @@ public class DocumentsController : ControllerBase
                 FileType = d.FileType,
                 UploadedAt = d.UploadedAt,
                 UploadedByLogin = d.UploadedByUser.Login,
-            })
-            .ToListAsync();
+            });
 
-        return Ok(docs);
+        if (page > 0)
+        {
+            var totalCount = await query.CountAsync();
+            var items = await projection.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            return Ok(new BorderGuard.Core.DTOs.PaginatedResult<DocumentListDto>
+            {
+                Items = items, TotalCount = totalCount, Page = page, PageSize = pageSize
+            });
+        }
+
+        return Ok(await projection.ToListAsync());
     }
 
     [HttpGet("{id}/download")]

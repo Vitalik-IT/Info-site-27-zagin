@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
+import LoadingSpinner from '../components/common/LoadingSpinner';
+import { useToastStore } from '../store/toastStore';
 import { reportsApi } from '../api/activityResults';
 import { subdivisionsApi } from '../api/subdivisions';
 import type { SubdivisionFlatItem } from '../api/subdivisions';
@@ -43,6 +45,8 @@ export default function ReportsPage() {
   const [dateTo, setDateTo] = useState(() => formatDate(new Date()));
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const addToast = useToastStore((s) => s.addToast);
 
   // Data
   const [subdivisionData, setSubdivisionData] = useState<SubdivisionReportRow[]>([]);
@@ -60,7 +64,7 @@ export default function ReportsPage() {
       if (data.length > 0 && selectedSubdivisionId === null) {
         setSelectedSubdivisionId(data[0].id);
       }
-    }).catch((err) => console.error('Failed to fetch subdivisions', err));
+    }).catch(() => addToast('error', 'Не вдалося завантажити підрозділи'));
   }, []);
 
   const fetchData = useCallback(async () => {
@@ -78,8 +82,11 @@ export default function ReportsPage() {
         const data = await reportsApi.detentionsByArticle(dateFrom, dateTo);
         setArticleData(data);
       }
-    } catch (err) {
-      console.error('Failed to fetch report data', err);
+      setFetchError(null);
+    } catch (err: any) {
+      const msg = err?.userMessage || 'Не вдалося завантажити дані звіту';
+      setFetchError(msg);
+      addToast('error', msg);
     } finally {
       setLoading(false);
     }
@@ -99,8 +106,8 @@ export default function ReportsPage() {
       } else if (activeTab === 'articles') {
         await reportsApi.exportDetentionsByArticle(dateFrom, dateTo);
       }
-    } catch (err) {
-      console.error('Export failed', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося експортувати');
     } finally {
       setExporting(false);
     }
@@ -116,8 +123,8 @@ export default function ReportsPage() {
       } else if (activeTab === 'articles') {
         await reportsApi.exportWordDetentionsByArticle(dateFrom, dateTo);
       }
-    } catch (err) {
-      console.error('Word export failed', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося експортувати в Word');
     } finally {
       setExporting(false);
     }
@@ -203,8 +210,15 @@ export default function ReportsPage() {
 
         {/* Tab content */}
         {loading ? (
-          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center text-text-secondary">
-            Завантаження...
+          <div className="bg-bg-card border border-border-card rounded-xl p-8">
+            <LoadingSpinner size="lg" text="Завантаження..." />
+          </div>
+        ) : fetchError ? (
+          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center">
+            <p className="text-accent-red mb-4">{fetchError}</p>
+            <button onClick={fetchData} className="px-4 py-2 bg-accent-green text-bg-primary rounded-lg text-sm font-semibold hover:bg-accent-green/90 transition-colors">
+              Спробувати знову
+            </button>
           </div>
         ) : (
           <>

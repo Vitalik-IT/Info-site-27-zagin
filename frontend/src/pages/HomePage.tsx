@@ -1,7 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
+import LoadingSpinner from '../components/common/LoadingSpinner';
+import { useToastStore } from '../store/toastStore';
+import { getBarColor, getTextColor } from '../utils/formatting';
 import { subdivisionsApi } from '../api/subdivisions';
 import { inspectorsApi } from '../api/inspectors';
 import type { SubdivisionListItem, InspectorListItem } from '../api/subdivisions';
@@ -12,10 +15,13 @@ export default function HomePage() {
   const [subdivisions, setSubdivisions] = useState<SubdivisionListItem[]>([]);
   const [inspectors, setInspectors] = useState<InspectorListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>('cards');
   const navigate = useNavigate();
+  const addToast = useToastStore((s) => s.addToast);
 
   const fetchData = async () => {
+    setError(null);
     try {
       const [subsData, inspData] = await Promise.all([
         subdivisionsApi.getAll(),
@@ -23,8 +29,10 @@ export default function HomePage() {
       ]);
       setSubdivisions(subsData);
       setInspectors(inspData);
-    } catch (err) {
-      console.error('Failed to fetch data', err);
+    } catch (err: any) {
+      const msg = err?.userMessage || 'Не вдалося завантажити дані';
+      setError(msg);
+      addToast('error', msg);
     } finally {
       setLoading(false);
     }
@@ -32,27 +40,15 @@ export default function HomePage() {
 
   useEffect(() => { fetchData(); }, []);
 
-  const totalInspectors = subdivisions.reduce((sum, s) => sum + s.inspectorCount, 0);
-  const totalVacant = subdivisions.reduce((sum, s) => sum + s.vacantCount, 0);
-  const avgStaffing = subdivisions.length > 0
+  const totalInspectors = useMemo(() => subdivisions.reduce((sum, s) => sum + s.inspectorCount, 0), [subdivisions]);
+  const totalVacant = useMemo(() => subdivisions.reduce((sum, s) => sum + s.vacantCount, 0), [subdivisions]);
+  const avgStaffing = useMemo(() => subdivisions.length > 0
     ? subdivisions.reduce((sum, s) => {
         const totalAuth = s.staffings.reduce((a, st) => a + st.authorized, 0);
         const totalAct = s.staffings.reduce((a, st) => a + st.actual, 0);
         return sum + (totalAuth > 0 ? (totalAct / totalAuth) * 100 : 0);
       }, 0) / subdivisions.length
-    : 0;
-
-  const getBarColor = (pct: number) => {
-    if (pct >= 100) return 'bg-accent-green';
-    if (pct >= 50) return 'bg-accent-yellow';
-    return 'bg-accent-red';
-  };
-
-  const getTextColor = (pct: number) => {
-    if (pct >= 100) return 'text-accent-green';
-    if (pct >= 50) return 'text-accent-yellow';
-    return 'text-accent-red';
-  };
+    : 0, [subdivisions]);
 
   const handleStatClick = (view: ActiveView) => {
     setActiveView(prev => prev === view ? 'cards' : view);
@@ -65,8 +61,7 @@ export default function HomePage() {
         : 'border-border-card hover:border-accent-green/50'
     }`;
 
-  // Build staffing rows from all subdivisions (parents + children)
-  const buildStaffingRows = () => {
+  const staffingRows = useMemo(() => {
     const rows: { id: number; name: string; authorized: number; actual: number; pct: number }[] = [];
     for (const sub of subdivisions) {
       const auth = sub.staffings.reduce((a, st) => a + st.authorized, 0);
@@ -79,22 +74,37 @@ export default function HomePage() {
       }
     }
     return rows;
-  };
+  }, [subdivisions]);
+
+  const activeInspectors = useMemo(() => inspectors.filter(i => !i.isVacant), [inspectors]);
+  const vacantInspectors = useMemo(() => inspectors.filter(i => i.isVacant), [inspectors]);
 
   if (loading) {
     return (
       <PageWrapper pageName="home">
         <Header />
         <main className="max-w-7xl mx-auto px-4 py-8">
-          <div className="text-center text-text-secondary py-20">Завантаження...</div>
+          <div className="py-20"><LoadingSpinner size="lg" text="Завантаження..." /></div>
         </main>
       </PageWrapper>
     );
   }
 
-  const activeInspectors = inspectors.filter(i => !i.isVacant);
-  const vacantInspectors = inspectors.filter(i => i.isVacant);
-  const staffingRows = buildStaffingRows();
+  if (error) {
+    return (
+      <PageWrapper pageName="home">
+        <Header />
+        <main className="max-w-7xl mx-auto px-4 py-8">
+          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center">
+            <p className="text-accent-red mb-4">{error}</p>
+            <button onClick={fetchData} className="px-4 py-2 bg-accent-green text-bg-primary rounded-lg text-sm font-semibold hover:bg-accent-green/90 transition-colors">
+              Спробувати знову
+            </button>
+          </div>
+        </main>
+      </PageWrapper>
+    );
+  }
 
   return (
     <PageWrapper pageName="home">

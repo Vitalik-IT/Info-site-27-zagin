@@ -5,7 +5,7 @@ import { useAuthStore } from '../../store/authStore';
 const menuItems = [
   { number: '01', label: 'Підрозділи', path: '/', roles: ['Admin', 'Chief', 'Inspector'] },
   { number: '02', label: 'Звіти', path: '/reports', roles: ['Admin', 'Chief'] },
-  { number: '03', label: 'Персональний кабінет', path: '/personal', roles: ['Admin', 'Chief', 'Inspector'] },
+  { number: '03', label: 'Результати діяльності', path: '/personal', roles: ['Admin', 'Chief', 'Inspector'] },
   { number: '04', label: 'Бібліотека', path: '/library', roles: ['Admin', 'Chief', 'Inspector'] },
   { number: '05', label: 'Адмін-панель', path: '/admin', roles: ['Admin'] },
 ];

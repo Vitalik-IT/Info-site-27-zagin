@@ -114,4 +114,53 @@ public class AuthController : ControllerBase
     {
         public int InspectorId { get; set; }
     }
+
+    [Authorize]
+    [HttpPut("change-credentials")]
+    public async Task<IActionResult> ChangeCredentials([FromBody] ChangeCredentialsRequest request)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userIdClaim == null || !int.TryParse(userIdClaim, out var userId))
+            return Unauthorized();
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user == null || !user.IsActive)
+            return Unauthorized();
+
+        // Verify current password
+        if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
+            return BadRequest(new { error = "Невірний поточний пароль" });
+
+        // Update login if provided and changed
+        if (!string.IsNullOrWhiteSpace(request.NewLogin) && request.NewLogin != user.Login)
+        {
+            var loginExists = await _context.Users.AnyAsync(u => u.Login == request.NewLogin && u.Id != userId);
+            if (loginExists)
+                return BadRequest(new { error = "Цей логін вже зайнятий" });
+            user.Login = request.NewLogin;
+        }
+
+        // Update password if provided
+        if (!string.IsNullOrWhiteSpace(request.NewPassword))
+        {
+            if (request.NewPassword.Length < 6)
+                return BadRequest(new { error = "Пароль повинен містити мінімум 6 символів" });
+            user.PasswordHash = _authService.HashPassword(request.NewPassword);
+        }
+
+        await _context.SaveChangesAsync();
+
+        // Return updated user + new token (login may have changed)
+        var updatedUser = await _authService.GetCurrentUserAsync(userId);
+        var result = await _authService.LoginAsync(new LoginRequest { Login = user.Login, Password = request.NewPassword ?? request.CurrentPassword });
+
+        return Ok(new { user = updatedUser, token = result?.Token });
+    }
+
+    public class ChangeCredentialsRequest
+    {
+        public string CurrentPassword { get; set; } = string.Empty;
+        public string? NewLogin { get; set; }
+        public string? NewPassword { get; set; }
+    }
 }

@@ -1,7 +1,14 @@
 import axios from 'axios';
 
+let onAuthExpired: (() => void) | null = null;
+
+export function setOnAuthExpired(callback: () => void) {
+  onAuthExpired = callback;
+}
+
 const apiClient = axios.create({
   baseURL: '/api',
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -20,7 +27,15 @@ apiClient.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem('token');
-      window.location.href = '/login';
+      if (onAuthExpired) {
+        onAuthExpired();
+      } else {
+        window.location.href = '/login';
+      }
+    }
+    // Attach user-friendly error message
+    if (error.response?.data?.error) {
+      error.userMessage = error.response.data.error;
     }
     return Promise.reject(error);
   }

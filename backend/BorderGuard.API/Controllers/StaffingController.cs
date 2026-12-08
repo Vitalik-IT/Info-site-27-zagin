@@ -15,7 +15,6 @@ public class StaffingController : ControllerBase
     private readonly AppDbContext _db;
     public StaffingController(AppDbContext db) => _db = db;
 
-    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> GetBySubdivision([FromQuery] int subdivisionId)
     {

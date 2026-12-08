@@ -2,20 +2,16 @@ import { useState, useEffect } from 'react';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
+import LoadingSpinner from '../components/common/LoadingSpinner';
 import { useAuthStore } from '../store/authStore';
+import { useToastStore } from '../store/toastStore';
+import { formatDate } from '../utils/formatting';
 import { inspectorsApi } from '../api/inspectors';
 import type { InspectorDetail } from '../api/inspectors';
 import { authApi } from '../api/auth';
 import type { AvailableInspector } from '../api/auth';
 import { activityResultsApi, articlesApi } from '../api/activityResults';
 import type { ActivityResultListItem, ArticleItem, ActivityResultCreateData } from '../api/activityResults';
-
-function formatDate(dateStr?: string): string {
-  if (!dateStr) return '---';
-  const d = new Date(dateStr);
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
-}
 
 function formatPeriod(start: string, end: string): string {
   return `${formatDate(start)} — ${formatDate(end)}`;
@@ -36,7 +32,9 @@ const emptyActivityForm: Omit<ActivityResultCreateData, 'inspectorId' | 'subdivi
 export default function ProfilePage() {
   const user = useAuthStore((s) => s.user);
   const setAuth = useAuthStore((s) => s.setAuth);
+  const addToast = useToastStore((s) => s.addToast);
   const [inspector, setInspector] = useState<InspectorDetail | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [activities, setActivities] = useState<ActivityResultListItem[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -44,6 +42,16 @@ export default function ProfilePage() {
   const [availableInspectors, setAvailableInspectors] = useState<AvailableInspector[]>([]);
   const [selectedInspectorId, setSelectedInspectorId] = useState<number | ''>('');
   const [linking, setLinking] = useState(false);
+
+  // Credentials change state
+  const [showCredentialsModal, setShowCredentialsModal] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newLogin, setNewLogin] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
+  const [credentialsError, setCredentialsError] = useState<string | null>(null);
+  const [credentialsSuccess, setCredentialsSuccess] = useState<string | null>(null);
+  const [savingCredentials, setSavingCredentials] = useState(false);
 
   // Activity form state
   const [showActivityModal, setShowActivityModal] = useState(false);
@@ -62,7 +70,7 @@ export default function ProfilePage() {
         setInspector(insp);
         setActivities(acts);
       })
-      .catch((err) => console.error('Failed to load profile data', err))
+      .catch((err: any) => { const msg = err?.userMessage || 'Не вдалося завантажити дані профілю'; setFetchError(msg); addToast('error', msg); })
       .finally(() => setLoading(false));
   };
 
@@ -73,7 +81,7 @@ export default function ProfilePage() {
     if (user && !user.inspectorId) {
       authApi.getAvailableInspectors()
         .then(setAvailableInspectors)
-        .catch((err) => console.error('Failed to load available inspectors', err));
+        .catch(() => addToast('error', 'Не вдалося завантажити список інспекторів'));
     }
   }, [user?.inspectorId]);
 
@@ -87,9 +95,72 @@ export default function ProfilePage() {
         setAuth(updatedUser, token);
       }
     } catch (err) {
-      console.error('Failed to link inspector', err);
+      addToast('error', (err as any)?.userMessage || 'Не вдалося прив\'язати інспектора');
     } finally {
       setLinking(false);
+    }
+  };
+
+  const openCredentialsModal = () => {
+    setCurrentPassword('');
+    setNewLogin(user?.login || '');
+    setNewPassword('');
+    setNewPasswordConfirm('');
+    setCredentialsError(null);
+    setCredentialsSuccess(null);
+    setShowCredentialsModal(true);
+  };
+
+  const handleChangeCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCredentialsError(null);
+    setCredentialsSuccess(null);
+
+    if (!currentPassword) {
+      setCredentialsError('Введіть поточний пароль');
+      return;
+    }
+
+    if (newPassword && newPassword.length < 6) {
+      setCredentialsError('Новий пароль повинен містити мінімум 6 символів');
+      return;
+    }
+
+    if (newPassword && newPassword !== newPasswordConfirm) {
+      setCredentialsError('Паролі не співпадають');
+      return;
+    }
+
+    if (newLogin && newLogin.length < 3) {
+      setCredentialsError('Логін повинен містити мінімум 3 символи');
+      return;
+    }
+
+    const loginChanged = newLogin && newLogin !== user?.login;
+    const passwordChanged = !!newPassword;
+
+    if (!loginChanged && !passwordChanged) {
+      setCredentialsError('Змініть логін або пароль');
+      return;
+    }
+
+    setSavingCredentials(true);
+    try {
+      const result = await authApi.changeCredentials({
+        currentPassword,
+        newLogin: loginChanged ? newLogin : undefined,
+        newPassword: passwordChanged ? newPassword : undefined,
+      });
+      if (result.token && result.user) {
+        setAuth(result.user, result.token);
+      }
+      setCredentialsSuccess('Дані успішно змінено');
+      setTimeout(() => setShowCredentialsModal(false), 1500);
+    } catch (err: any) {
+      const msg = err?.userMessage || 'Не вдалося змінити дані';
+      setCredentialsError(msg);
+    } finally {
+      setSavingCredentials(false);
     }
   };
 
@@ -99,7 +170,7 @@ export default function ProfilePage() {
       const arts = await articlesApi.getAll();
       setArticles(arts.filter(a => a.isActive));
     } catch (err) {
-      console.error('Failed to load articles', err);
+      addToast('error', 'Не вдалося завантажити статті');
     }
     setShowActivityModal(true);
   };
@@ -132,7 +203,7 @@ export default function ProfilePage() {
       setShowActivityModal(false);
       fetchData();
     } catch (err) {
-      console.error('Failed to create activity result', err);
+      addToast('error', (err as any)?.userMessage || 'Не вдалося створити звіт');
     } finally {
       setSubmitting(false);
     }
@@ -160,7 +231,15 @@ export default function ProfilePage() {
 
         {/* User profile card */}
         <div className={`${cardClass} mb-6`}>
-          <h3 className={headingClass}>Профіль користувача</h3>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold text-text-primary">Профіль користувача</h3>
+            <button
+              onClick={openCredentialsModal}
+              className="px-4 py-2 bg-accent-green text-bg-primary text-sm font-semibold rounded-lg hover:bg-accent-green/90 transition-colors"
+            >
+              Змінити логін / пароль
+            </button>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <div className={labelClass}>Логін</div>
@@ -178,8 +257,17 @@ export default function ProfilePage() {
         </div>
 
         {loading && (
-          <div className={`${cardClass} text-center text-text-secondary`}>
-            Завантаження даних інспектора...
+          <div className={cardClass}>
+            <LoadingSpinner size="lg" text="Завантаження даних інспектора..." />
+          </div>
+        )}
+
+        {!loading && fetchError && (
+          <div className={`${cardClass} text-center`}>
+            <p className="text-accent-red mb-4">{fetchError}</p>
+            <button onClick={() => window.location.reload()} className="px-4 py-2 bg-accent-green text-bg-primary rounded-lg text-sm font-semibold hover:bg-accent-green/90 transition-colors">
+              Спробувати знову
+            </button>
           </div>
         )}
 
@@ -361,6 +449,72 @@ export default function ProfilePage() {
             </div>
           </>
         )}
+
+        {/* Change Credentials Modal */}
+        <Modal isOpen={showCredentialsModal} onClose={() => setShowCredentialsModal(false)} title="Змінити логін / пароль">
+          <form onSubmit={handleChangeCredentials} className="space-y-4">
+            {credentialsError && (
+              <div className="p-3 bg-accent-red/10 border border-accent-red/30 rounded-lg text-accent-red text-sm">
+                {credentialsError}
+              </div>
+            )}
+            {credentialsSuccess && (
+              <div className="p-3 bg-accent-green/10 border border-accent-green/30 rounded-lg text-accent-green text-sm">
+                {credentialsSuccess}
+              </div>
+            )}
+            <div>
+              <label className="block text-sm text-text-secondary mb-1">Поточний пароль *</label>
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className={inputClass}
+                placeholder="Введіть поточний пароль"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm text-text-secondary mb-1">Новий логін</label>
+              <input
+                type="text"
+                value={newLogin}
+                onChange={(e) => setNewLogin(e.target.value)}
+                className={inputClass}
+                placeholder="Залиште без змін або введіть новий"
+              />
+            </div>
+            <div>
+              <label className="block text-sm text-text-secondary mb-1">Новий пароль</label>
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className={inputClass}
+                placeholder="Залиште порожнім якщо не змінюєте"
+              />
+            </div>
+            {newPassword && (
+              <div>
+                <label className="block text-sm text-text-secondary mb-1">Підтвердіть новий пароль</label>
+                <input
+                  type="password"
+                  value={newPasswordConfirm}
+                  onChange={(e) => setNewPasswordConfirm(e.target.value)}
+                  className={inputClass}
+                  placeholder="Повторіть новий пароль"
+                />
+              </div>
+            )}
+            <button
+              type="submit"
+              disabled={savingCredentials}
+              className="w-full py-2 bg-accent-green text-bg-primary font-semibold rounded-lg hover:bg-accent-green/90 transition-colors disabled:opacity-50"
+            >
+              {savingCredentials ? 'Збереження...' : 'Зберегти зміни'}
+            </button>
+          </form>
+        </Modal>
 
         {/* Activity Result Create Modal */}
         <Modal isOpen={showActivityModal} onClose={() => setShowActivityModal(false)} title="Новий звіт службової діяльності">

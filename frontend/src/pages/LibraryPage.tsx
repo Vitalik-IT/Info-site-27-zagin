@@ -2,47 +2,29 @@ import { useState, useEffect, useCallback } from 'react';
 import Header from '../components/layout/Header';
 import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
+import LoadingSpinner from '../components/common/LoadingSpinner';
+import Pagination from '../components/common/Pagination';
 import { useAuthStore } from '../store/authStore';
+import { useToastStore } from '../store/toastStore';
+import { formatFileTypeBadge, formatDate } from '../utils/formatting';
 import { documentsApi, documentCategoriesApi } from '../api/documents';
 import type { DocumentListItem, DocumentCategoryItem } from '../api/documents';
-
-function formatFileTypeBadge(fileType: string) {
-  const ft = fileType.toUpperCase();
-  switch (ft) {
-    case 'PDF':
-      return 'bg-accent-green/20 text-accent-green';
-    case 'DOCX':
-    case 'DOC':
-      return 'bg-blue-500/20 text-blue-400';
-    case 'XLSX':
-    case 'XLS':
-      return 'bg-accent-yellow/20 text-accent-yellow';
-    default:
-      return 'bg-text-secondary/20 text-text-secondary';
-  }
-}
-
-function formatDate(dateStr: string): string {
-  try {
-    return new Date(dateStr).toLocaleDateString('uk-UA', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-  } catch {
-    return dateStr;
-  }
-}
 
 export default function LibraryPage() {
   const { user } = useAuthStore();
   const canEdit = user?.role === 'Admin' || user?.role === 'Chief';
   const isAdmin = user?.role === 'Admin';
+  const addToast = useToastStore((s) => s.addToast);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   const [documents, setDocuments] = useState<DocumentListItem[]>([]);
   const [categories, setCategories] = useState<DocumentCategoryItem[]>([]);
   const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const pageSize = 20;
 
   // Upload modal
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -70,22 +52,32 @@ export default function LibraryPage() {
       if (data.length > 0 && uploadCategoryId === null) {
         setUploadCategoryId(data[0].id);
       }
-    } catch (err) {
-      console.error('Failed to fetch categories', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося завантажити категорії');
     }
   }, []);
 
-  const fetchDocuments = useCallback(async () => {
+  const fetchDocuments = useCallback(async (page = currentPage) => {
     setLoading(true);
     try {
-      const data = await documentsApi.getAll(activeCategoryId ?? undefined);
-      setDocuments(data);
-    } catch (err) {
-      console.error('Failed to fetch documents', err);
+      const data = await documentsApi.getAllPaginated({
+        categoryId: activeCategoryId ?? undefined,
+        page,
+        pageSize,
+      });
+      setDocuments(data.items);
+      setTotalCount(data.totalCount);
+      setTotalPages(data.totalPages);
+      setCurrentPage(data.page);
+      setFetchError(null);
+    } catch (err: any) {
+      const msg = err?.userMessage || 'Не вдалося завантажити документи';
+      setFetchError(msg);
+      addToast('error', msg);
     } finally {
       setLoading(false);
     }
-  }, [activeCategoryId]);
+  }, [activeCategoryId, currentPage]);
 
   useEffect(() => {
     fetchCategories();
@@ -100,15 +92,20 @@ export default function LibraryPage() {
   // Upload handler
   const handleUpload = async () => {
     if (!uploadTitle.trim() || !uploadCategoryId || !uploadFile) return;
+    if (uploadFile.size > 50 * 1024 * 1024) {
+      addToast('error', 'Файл занадто великий (макс. 50 МБ)');
+      return;
+    }
     setUploading(true);
     try {
       await documentsApi.upload(uploadTitle.trim(), uploadCategoryId, uploadFile);
       setUploadOpen(false);
       setUploadTitle('');
       setUploadFile(null);
+      addToast('success', 'Документ завантажено');
       await Promise.all([fetchDocuments(), fetchCategories()]);
-    } catch (err) {
-      console.error('Upload failed', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося завантажити документ');
     } finally {
       setUploading(false);
     }
@@ -129,9 +126,10 @@ export default function LibraryPage() {
       await documentsApi.update(editDoc.id, { title: editTitle.trim(), categoryId: editCategoryId });
       setEditOpen(false);
       setEditDoc(null);
+      addToast('success', 'Документ оновлено');
       await Promise.all([fetchDocuments(), fetchCategories()]);
-    } catch (err) {
-      console.error('Update failed', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося оновити документ');
     } finally {
       setSaving(false);
     }
@@ -150,9 +148,10 @@ export default function LibraryPage() {
       await documentsApi.delete(deleteDoc.id);
       setDeleteOpen(false);
       setDeleteDoc(null);
+      addToast('success', 'Документ видалено');
       await Promise.all([fetchDocuments(), fetchCategories()]);
-    } catch (err) {
-      console.error('Delete failed', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося видалити документ');
     } finally {
       setDeleting(false);
     }
@@ -162,8 +161,8 @@ export default function LibraryPage() {
   const handleDownload = async (doc: DocumentListItem) => {
     try {
       await documentsApi.download(doc.id, doc.title, doc.fileType);
-    } catch (err) {
-      console.error('Download failed', err);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося завантажити файл');
     }
   };
 
@@ -183,7 +182,7 @@ export default function LibraryPage() {
         {/* Category filter + upload button */}
         <div className="flex flex-wrap items-center gap-2 mb-6">
           <button
-            onClick={() => setActiveCategoryId(null)}
+            onClick={() => { setActiveCategoryId(null); setCurrentPage(1); }}
             className={`px-5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
               activeCategoryId === null
                 ? 'bg-accent-green text-bg-primary'
@@ -195,7 +194,7 @@ export default function LibraryPage() {
           {categories.map((cat) => (
             <button
               key={cat.id}
-              onClick={() => setActiveCategoryId(cat.id)}
+              onClick={() => { setActiveCategoryId(cat.id); setCurrentPage(1); }}
               className={`px-5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                 activeCategoryId === cat.id
                   ? 'bg-accent-green text-bg-primary'
@@ -223,8 +222,15 @@ export default function LibraryPage() {
 
         {/* Document list */}
         {loading ? (
-          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center text-text-secondary">
-            Завантаження...
+          <div className="bg-bg-card border border-border-card rounded-xl p-8">
+            <LoadingSpinner size="lg" text="Завантаження..." />
+          </div>
+        ) : fetchError ? (
+          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center">
+            <p className="text-accent-red mb-4">{fetchError}</p>
+            <button onClick={() => fetchDocuments()} className="px-4 py-2 bg-accent-green text-bg-primary rounded-lg text-sm font-semibold hover:bg-accent-green/90 transition-colors">
+              Спробувати знову
+            </button>
           </div>
         ) : documents.length === 0 ? (
           <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center text-text-secondary">
@@ -234,7 +240,7 @@ export default function LibraryPage() {
           <div className="bg-bg-card border border-border-card rounded-xl overflow-hidden">
             <div className="px-5 py-4 border-b border-border-card">
               <h3 className="text-lg font-semibold text-text-primary">
-                Документи ({documents.length})
+                Документи ({totalCount})
               </h3>
             </div>
             <div className="overflow-x-auto">
@@ -294,6 +300,13 @@ export default function LibraryPage() {
                 </tbody>
               </table>
             </div>
+          <Pagination
+            page={currentPage}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            pageSize={pageSize}
+            onPageChange={(p) => { setCurrentPage(p); fetchDocuments(p); }}
+          />
           </div>
         )}
       </main>

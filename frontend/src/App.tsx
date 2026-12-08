@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
+import { setOnAuthExpired } from './api/client';
 import ProtectedRoute from './components/common/ProtectedRoute';
+import ToastContainer from './components/common/ToastContainer';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import ReportsPage from './pages/ReportsPage';
@@ -10,6 +12,20 @@ import LibraryPage from './pages/LibraryPage';
 import AdminPage from './pages/AdminPage';
 import SubdivisionDetailPage from './pages/SubdivisionDetailPage';
 import ProfilePage from './pages/ProfilePage';
+
+function AuthExpiredHandler() {
+  const navigate = useNavigate();
+  const logout = useAuthStore((s) => s.logout);
+
+  useEffect(() => {
+    setOnAuthExpired(() => {
+      logout();
+      navigate('/login');
+    });
+  }, [navigate, logout]);
+
+  return null;
+}
 
 function App() {
   const checkAuth = useAuthStore((s) => s.checkAuth);
@@ -20,6 +36,8 @@ function App() {
 
   return (
     <BrowserRouter>
+      <AuthExpiredHandler />
+      <ToastContainer />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route

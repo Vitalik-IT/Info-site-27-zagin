@@ -94,6 +94,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors("AllowFrontend");
 
+app.UseMiddleware<BorderGuard.API.Middleware.GlobalExceptionMiddleware>();
+
 // Serve uploaded files (backgrounds, documents) at /api/uploads/
 var uploadsPath = Path.Combine(app.Environment.ContentRootPath, "Uploads");
 Directory.CreateDirectory(uploadsPath);
