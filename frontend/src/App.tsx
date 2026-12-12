@@ -4,7 +4,8 @@ import { useAuthStore } from './store/authStore';
 import { setOnAuthExpired } from './api/client';
 import ProtectedRoute from './components/common/ProtectedRoute';
 import ToastContainer from './components/common/ToastContainer';
-import HomePage from './pages/HomePage';
+import AppLayout from './components/layout/AppLayout';
+import SubdivisionsIndexPage from './pages/SubdivisionsIndexPage';
 import LoginPage from './pages/LoginPage';
 import ReportsPage from './pages/ReportsPage';
 import PersonalPage from './pages/PersonalPage';
@@ -41,61 +42,34 @@ function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route
-          path="/"
           element={
             <ProtectedRoute>
-              <HomePage />
+              <AppLayout />
             </ProtectedRoute>
           }
-        />
-        <Route
-          path="/subdivisions/:id"
-          element={
-            <ProtectedRoute>
-              <SubdivisionDetailPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/reports"
-          element={
-            <ProtectedRoute requiredRole={['Admin', 'Chief']}>
-              <ReportsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/personal"
-          element={
-            <ProtectedRoute>
-              <PersonalPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/library"
-          element={
-            <ProtectedRoute>
-              <LibraryPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/profile"
-          element={
-            <ProtectedRoute>
-              <ProfilePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute requiredRole={['Admin']}>
-              <AdminPage />
-            </ProtectedRoute>
-          }
-        />
+        >
+          <Route index element={<SubdivisionsIndexPage />} />
+          <Route path="subdivisions/:id" element={<SubdivisionDetailPage />} />
+          <Route
+            path="reports"
+            element={
+              <ProtectedRoute requiredRole={['Admin', 'Chief']}>
+                <ReportsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="personal" element={<PersonalPage />} />
+          <Route path="library" element={<LibraryPage />} />
+          <Route path="profile" element={<ProfilePage />} />
+          <Route
+            path="admin"
+            element={
+              <ProtectedRoute requiredRole={['Admin']}>
+                <AdminPage />
+              </ProtectedRoute>
+            }
+          />
+        </Route>
       </Routes>
     </BrowserRouter>
   );

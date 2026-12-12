@@ -67,6 +67,12 @@ export const documentsApi = {
     link.click();
     URL.revokeObjectURL(link.href);
   },
+
+  preview: async (id: number): Promise<string> => {
+    const response = await apiClient.get(`/documents/${id}/preview`, { responseType: 'blob' });
+    const blob = new Blob([response.data], { type: 'application/pdf' });
+    return URL.createObjectURL(blob);
+  },
 };
 
 export const documentCategoriesApi = {

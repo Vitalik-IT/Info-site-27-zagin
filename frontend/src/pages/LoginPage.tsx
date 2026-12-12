@@ -33,7 +33,8 @@ export default function LoginPage() {
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-16 h-1 bg-accent-green rounded-b-full" />
 
         <h1 className="text-2xl font-bold text-accent-green text-center mb-2 mt-2">
-          ГМО 27 прикордонного загону
+          Підрозділи моніторингу облстановки 27 ПРИКЗ імені героїв карпатської січі 
+
         </h1>
         <p className="text-text-secondary text-center mb-8">
           Вхід в систему

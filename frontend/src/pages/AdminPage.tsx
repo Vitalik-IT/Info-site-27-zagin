@@ -1,6 +1,4 @@
 import { useState, useEffect, useCallback, Fragment } from 'react';
-import Header from '../components/layout/Header';
-import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import LoadingSpinner from '../components/common/LoadingSpinner';
@@ -19,7 +17,7 @@ type Tab = 'users' | 'audit' | 'backgrounds' | 'subdivisions';
 const PAGE_NAME_OPTIONS = [
   { value: 'home', label: 'Головна (home)' },
   { value: 'reports', label: 'Звіти (reports)' },
-  { value: 'personal', label: 'Особовий склад (personal)' },
+  { value: 'personal', label: 'Група моніторенгу обстановки (personal)' },
   { value: 'library', label: 'Бібліотека (library)' },
   { value: 'admin', label: 'Адмін-панель (admin)' },
 ];
@@ -384,9 +382,7 @@ export default function AdminPage() {
     'px-4 py-2.5 bg-bg-card border border-border-card text-text-secondary rounded-lg text-sm font-medium hover:text-text-primary transition-colors';
 
   return (
-    <PageWrapper pageName="admin">
-      <Header />
-      <main className="max-w-7xl mx-auto px-4 py-8">
+    <main className="max-w-7xl mx-auto px-4 py-8">
         {/* Page header */}
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-text-primary mb-2">
@@ -1243,7 +1239,6 @@ export default function AdminPage() {
         </Modal>
 
         <ConfirmDialog {...confirmProps} />
-      </main>
-    </PageWrapper>
+    </main>
   );
 }

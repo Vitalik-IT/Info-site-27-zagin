@@ -88,7 +88,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<DriverLicense>(e =>
         {
             e.HasKey(d => d.Id);
-            e.Property(d => d.Category).HasMaxLength(10).IsRequired();
+            e.Property(d => d.Category).HasMaxLength(100).IsRequired();
             e.Property(d => d.Status).HasMaxLength(50);
             e.HasOne(d => d.Inspector).WithMany(i => i.DriverLicenses).HasForeignKey(d => d.InspectorId);
         });

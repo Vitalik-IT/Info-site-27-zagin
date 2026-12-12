@@ -1,6 +1,4 @@
 import { useState, useEffect } from 'react';
-import Header from '../components/layout/Header';
-import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import { useAuthStore } from '../store/authStore';
@@ -218,9 +216,7 @@ export default function ProfilePage() {
   const inputClass = 'w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary focus:border-accent-green focus:outline-none';
 
   return (
-    <PageWrapper pageName="personal">
-      <Header />
-      <main className="max-w-5xl mx-auto px-4 py-8">
+    <main className="max-w-5xl mx-auto px-4 py-8">
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-text-primary mb-2">
             <span className="text-6xl font-bold text-text-secondary/10 mr-3">03</span>
@@ -674,7 +670,6 @@ export default function ProfilePage() {
             </button>
           </form>
         </Modal>
-      </main>
-    </PageWrapper>
+    </main>
   );
 }

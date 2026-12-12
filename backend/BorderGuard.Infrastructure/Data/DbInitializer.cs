@@ -70,8 +70,8 @@ public static class DbInitializer
                 context.Staffings.AddRange(
                     new Staffing { SubdivisionId = vips.Id, ResourceType = "о/с", Authorized = 15, Actual = 10 + vips.SortOrder },
                     new Staffing { SubdivisionId = vips.Id, ResourceType = "ТЗСП", Authorized = 5, Actual = 3 },
-                    new Staffing { SubdivisionId = vips.Id, ResourceType = "МТ", Authorized = 3, Actual = 2 },
-                    new Staffing { SubdivisionId = vips.Id, ResourceType = "Квад", Authorized = 1, Actual = 0 }
+                    new Staffing { SubdivisionId = vips.Id, ResourceType = "Мотоцикл", Authorized = 3, Actual = 2 },
+                    new Staffing { SubdivisionId = vips.Id, ResourceType = "Квадроцикл", Authorized = 1, Actual = 0 }
                 );
             }
             await context.SaveChangesAsync();
@@ -109,12 +109,11 @@ public static class DbInitializer
         if (!await context.DocumentCategories.AnyAsync())
         {
             context.DocumentCategories.AddRange(
-                new DocumentCategory { Name = "Накази ДПСУ", SortOrder = 1 },
-                new DocumentCategory { Name = "Накази ЗхРУ", SortOrder = 2 },
-                new DocumentCategory { Name = "Накази 27 прикордонного загону", SortOrder = 3 },
-                new DocumentCategory { Name = "Інструкції та положення", SortOrder = 4 },
-                new DocumentCategory { Name = "Методичні рекомендації", SortOrder = 5 },
-                new DocumentCategory { Name = "Інше", SortOrder = 6 }
+                new DocumentCategory { Name = "Закони України ПКМУ", SortOrder = 1 },
+                 new DocumentCategory { Name = "Накази та ропорядження АДПСУ", SortOrder = 2 },
+                new DocumentCategory { Name = "Накази та ропорядження ЗхРУ", SortOrder = 3 },
+                new DocumentCategory { Name = "Накази та ропорядження 27 ПРИКЗ", SortOrder = 4 },
+                new DocumentCategory { Name = "Інше", SortOrder = 5 }
             );
             await context.SaveChangesAsync();
         }

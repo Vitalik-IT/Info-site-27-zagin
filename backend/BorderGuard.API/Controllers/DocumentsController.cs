@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Claims;
 using BorderGuard.Core.DTOs;
 using BorderGuard.Core.Entities;
@@ -23,14 +24,20 @@ public class DocumentsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] int? categoryId, [FromQuery] int page = 0, [FromQuery] int pageSize = 20)
+    public async Task<IActionResult> GetAll([FromQuery] int? categoryId, [FromQuery] string? categoryIds, [FromQuery] int page = 0, [FromQuery] int pageSize = 20)
     {
         var query = _db.Documents
             .Include(d => d.Category)
             .Include(d => d.UploadedByUser)
             .AsQueryable();
 
-        if (categoryId.HasValue)
+        if (!string.IsNullOrEmpty(categoryIds))
+        {
+            var ids = categoryIds.Split(',').Select(s => int.TryParse(s.Trim(), out var v) ? v : (int?)null).Where(v => v.HasValue).Select(v => v!.Value).ToList();
+            if (ids.Count > 0)
+                query = query.Where(d => ids.Contains(d.CategoryId));
+        }
+        else if (categoryId.HasValue)
             query = query.Where(d => d.CategoryId == categoryId.Value);
 
         var projection = query
@@ -83,6 +90,64 @@ public class DocumentsController : ControllerBase
         return PhysicalFile(filePath, contentType, fileName);
     }
 
+    [HttpGet("{id}/preview")]
+    public async Task<IActionResult> Preview(int id)
+    {
+        var doc = await _db.Documents.FindAsync(id);
+        if (doc == null) return NotFound();
+
+        var filePath = Path.Combine(_env.ContentRootPath, "Uploads", doc.FilePath);
+        if (!System.IO.File.Exists(filePath))
+            return NotFound("Файл не знайдено на сервері");
+
+        var fileType = doc.FileType.ToLower();
+
+        // PDF files can be served directly
+        if (fileType == "pdf")
+            return PhysicalFile(filePath, "application/pdf");
+
+        // For Office documents, convert to PDF via LibreOffice
+        var convertibleTypes = new[] { "docx", "doc", "xlsx", "xls" };
+        if (!convertibleTypes.Contains(fileType))
+            return BadRequest("Перегляд цього типу файлу не підтримується");
+
+        var cacheDir = Path.Combine(_env.ContentRootPath, "Uploads", "preview-cache");
+        Directory.CreateDirectory(cacheDir);
+
+        var pdfName = Path.GetFileNameWithoutExtension(doc.FilePath) + ".pdf";
+        var pdfPath = Path.Combine(cacheDir, pdfName);
+
+        // Convert only if cached PDF doesn't exist or is older than the source
+        if (!System.IO.File.Exists(pdfPath) ||
+            System.IO.File.GetLastWriteTimeUtc(pdfPath) < System.IO.File.GetLastWriteTimeUtc(filePath))
+        {
+            var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = "libreoffice",
+                    Arguments = $"--headless --convert-to pdf --outdir \"{cacheDir}\" \"{filePath}\"",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                }
+            };
+
+            process.Start();
+            await process.WaitForExitAsync();
+
+            if (process.ExitCode != 0 || !System.IO.File.Exists(pdfPath))
+            {
+                var error = await process.StandardError.ReadToEndAsync();
+                return StatusCode(500, $"Не вдалося конвертувати документ: {error}");
+            }
+        }
+
+        var pdfBytes = await System.IO.File.ReadAllBytesAsync(pdfPath);
+        return File(pdfBytes, "application/pdf");
+    }
+
     [Authorize(Policy = "ChiefOrAdmin")]
     [HttpPost]
     [RequestSizeLimit(50_000_000)] // 50 MB
@@ -108,7 +173,9 @@ public class DocumentsController : ControllerBase
         }
 
         var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var userId = int.Parse(userIdClaim!);
+        if (string.IsNullOrEmpty(userIdClaim))
+            return Unauthorized(new { error = "Не вдалося визначити користувача" });
+        var userId = int.Parse(userIdClaim);
 
         var document = new Document
         {

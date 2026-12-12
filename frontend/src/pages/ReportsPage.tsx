@@ -1,6 +1,4 @@
 import { useState, useEffect, useCallback } from 'react';
-import Header from '../components/layout/Header';
-import PageWrapper from '../components/layout/PageWrapper';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import { useToastStore } from '../store/toastStore';
 import { reportsApi } from '../api/activityResults';
@@ -138,9 +136,7 @@ export default function ReportsPage() {
   ];
 
   return (
-    <PageWrapper pageName="reports">
-      <Header />
-      <main className="max-w-7xl mx-auto px-4 py-8">
+    <main className="max-w-7xl mx-auto px-4 py-8">
         {/* Page header */}
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-text-primary mb-2">
@@ -407,7 +403,6 @@ export default function ReportsPage() {
             )}
           </>
         )}
-      </main>
-    </PageWrapper>
+    </main>
   );
 }

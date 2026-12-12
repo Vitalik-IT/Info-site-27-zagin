@@ -1,6 +1,4 @@
 import { useState, useEffect, useCallback } from 'react';
-import Header from '../components/layout/Header';
-import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import Pagination from '../components/common/Pagination';
@@ -44,6 +42,11 @@ export default function LibraryPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteDoc, setDeleteDoc] = useState<DocumentListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Preview
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewTitle, setPreviewTitle] = useState('');
+  const [previewing, setPreviewing] = useState(false);
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -166,10 +169,29 @@ export default function LibraryPage() {
     }
   };
 
+  // Preview handler
+  const handlePreview = async (doc: DocumentListItem) => {
+    setPreviewing(true);
+    setPreviewTitle(doc.title);
+    try {
+      const url = await documentsApi.preview(doc.id);
+      setPreviewUrl(url);
+    } catch (err: any) {
+      addToast('error', err?.userMessage || 'Не вдалося відкрити документ для перегляду');
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
+  const closePreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setPreviewTitle('');
+  };
+
   return (
-    <PageWrapper pageName="library">
-      <Header />
-      <main className="max-w-7xl mx-auto px-4 py-8">
+    <>
+    <main className="max-w-7xl mx-auto px-4 py-8">
         {/* Page header */}
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-text-primary mb-2">
@@ -272,6 +294,12 @@ export default function LibraryPage() {
                       <td className="px-5 py-3 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <button
+                            onClick={() => handlePreview(doc)}
+                            className="px-3 py-1.5 bg-bg-primary border border-blue-500 text-blue-500 rounded-lg text-xs font-medium hover:bg-blue-500 hover:text-white transition-colors"
+                          >
+                            Відкрити
+                          </button>
+                          <button
                             onClick={() => handleDownload(doc)}
                             className="px-3 py-1.5 bg-bg-primary border border-accent-green text-accent-green rounded-lg text-xs font-medium hover:bg-accent-green hover:text-bg-primary transition-colors"
                           >
@@ -309,7 +337,7 @@ export default function LibraryPage() {
           />
           </div>
         )}
-      </main>
+    </main>
 
       {/* Upload Modal */}
       <Modal isOpen={uploadOpen} onClose={() => setUploadOpen(false)} title="Завантажити документ">
@@ -389,6 +417,37 @@ export default function LibraryPage() {
         </div>
       </Modal>
 
+      {/* Preview Modal */}
+      {(previewUrl || previewing) && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70" onClick={closePreview}>
+          <div
+            className="relative w-[95vw] h-[90vh] bg-bg-card rounded-xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3 border-b border-border-card">
+              <h3 className="text-text-primary font-semibold truncate">{previewTitle}</h3>
+              <button
+                onClick={closePreview}
+                className="p-1.5 text-text-secondary hover:text-text-primary transition-colors"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div className="flex-1">
+              {previewing ? (
+                <div className="flex items-center justify-center h-full">
+                  <LoadingSpinner size="lg" text="Завантаження документа..." />
+                </div>
+              ) : previewUrl ? (
+                <iframe src={previewUrl} className="w-full h-full border-0" title={previewTitle} />
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Delete Confirm Modal */}
       <Modal isOpen={deleteOpen} onClose={() => setDeleteOpen(false)} title="Видалити документ">
         <div className="space-y-4">
@@ -412,6 +471,6 @@ export default function LibraryPage() {
           </div>
         </div>
       </Modal>
-    </PageWrapper>
+    </>
   );
 }

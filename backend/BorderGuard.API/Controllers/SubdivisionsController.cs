@@ -57,6 +57,35 @@ public class SubdivisionsController : ControllerBase
                     };
                 }).ToList();
 
+            var childrenDtos = vps.Children.OrderBy(c => c.SortOrder).Select(child =>
+            {
+                var childInspectors = child.Inspectors.ToList();
+                var childVehicles = child.Vehicles.ToList();
+                return new SubdivisionListDto
+                {
+                    Id = child.Id,
+                    Name = child.Name,
+                    Type = child.Type,
+                    SortOrder = child.SortOrder,
+                    IsActive = child.IsActive,
+                    ParentId = child.ParentId,
+                    InspectorCount = childInspectors.Count(i => !i.IsVacant),
+                    VacantCount = childInspectors.Count(i => i.IsVacant),
+                    Staffings = child.Staffings.Select(st =>
+                    {
+                        var actual = ComputeActual(st.ResourceType, childInspectors, childVehicles);
+                        return new StaffingDto
+                        {
+                            Id = st.Id,
+                            ResourceType = st.ResourceType,
+                            Authorized = st.Authorized,
+                            Actual = actual,
+                            Percentage = st.Authorized > 0 ? (double)actual / st.Authorized * 100 : 0
+                        };
+                    }).ToList()
+                };
+            }).ToList();
+
             return new SubdivisionListDto
             {
                 Id = vps.Id,
@@ -68,6 +97,7 @@ public class SubdivisionsController : ControllerBase
                 InspectorCount = allInspectors.Count(i => !i.IsVacant),
                 VacantCount = allInspectors.Count(i => i.IsVacant),
                 Staffings = aggregatedStaffings,
+                Children = childrenDtos,
             };
         }).ToList();
 
@@ -295,8 +325,8 @@ public class SubdivisionsController : ControllerBase
     private static readonly Dictionary<string, string[]> VehicleTypeMapping = new()
     {
         ["ТЗСП"] = new[] { "Легковий автомобіль", "Позашляховик", "Мікроавтобус" },
-        ["МТ"] = new[] { "Мотоцикл" },
-        ["Квад"] = new[] { "Квадроцикл", "Снігохід", "Човен" },
+        ["Мотоцикл"] = new[] { "Мотоцикл" },
+        ["Квадроцикл"] = new[] { "Квадроцикл", "Снігохід", "Човен" },
     };
 
     private static int ComputeActual(string resourceType, List<Inspector> inspectors, List<Vehicle> vehicles)

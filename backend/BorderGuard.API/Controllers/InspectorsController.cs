@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using BorderGuard.Core.DTOs;
 using BorderGuard.Core.Entities;
 using BorderGuard.Infrastructure.Data;
@@ -165,6 +166,132 @@ public class InspectorsController : ControllerBase
             return NotFound();
 
         _context.Inspectors.Remove(inspector);
+        await _context.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // Self-update: inspector can update their own profile
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<IActionResult> GetMyProfile()
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userIdClaim == null || !int.TryParse(userIdClaim, out var userId))
+            return Unauthorized();
+
+        var inspector = await _context.Inspectors
+            .Include(i => i.Position)
+            .Include(i => i.Subdivision)
+            .Include(i => i.DriverLicenses)
+            .Include(i => i.InspectorVehicles).ThenInclude(iv => iv.Vehicle).ThenInclude(v => v.VehicleType)
+            .Where(i => i.UserId == userId)
+            .Select(i => new InspectorDetailDto
+            {
+                Id = i.Id,
+                SubdivisionId = i.SubdivisionId,
+                SubdivisionName = i.Subdivision.Name,
+                PositionId = i.PositionId,
+                PositionTitle = i.Position.Title,
+                MilitaryRank = i.MilitaryRank,
+                LastName = i.LastName,
+                FirstName = i.FirstName,
+                Patronymic = i.Patronymic,
+                AppointmentDate = i.AppointmentDate,
+                IsVacant = i.IsVacant,
+                UserId = i.UserId,
+                DriverLicenses = i.DriverLicenses.Select(d => new DriverLicenseDto
+                {
+                    Id = d.Id,
+                    Category = d.Category,
+                    ObtainedDate = d.ObtainedDate,
+                    Status = d.Status,
+                    TrainingUntil = d.TrainingUntil
+                }).ToList(),
+                Vehicles = i.InspectorVehicles.Select(iv => new InspectorVehicleDto
+                {
+                    Id = iv.Id,
+                    VehicleId = iv.VehicleId,
+                    Brand = iv.Vehicle.Brand,
+                    Model = iv.Vehicle.Model,
+                    RegistrationNumber = iv.Vehicle.RegistrationNumber,
+                    VehicleTypeName = iv.Vehicle.VehicleType.Name
+                }).ToList()
+            })
+            .FirstOrDefaultAsync();
+
+        if (inspector == null)
+            return NotFound("Профіль інспектора не знайдено. Зверніться до адміністратора.");
+
+        return Ok(inspector);
+    }
+
+    [Authorize]
+    [HttpPut("me")]
+    public async Task<IActionResult> UpdateMyProfile([FromBody] InspectorSelfUpdateDto dto)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userIdClaim == null || !int.TryParse(userIdClaim, out var userId))
+            return Unauthorized();
+
+        var inspector = await _context.Inspectors.FirstOrDefaultAsync(i => i.UserId == userId);
+        if (inspector == null)
+            return NotFound("Профіль інспектора не знайдено");
+
+        inspector.MilitaryRank = dto.MilitaryRank;
+        inspector.LastName = dto.LastName;
+        inspector.FirstName = dto.FirstName;
+        inspector.Patronymic = dto.Patronymic;
+
+        await _context.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [Authorize]
+    [HttpPost("me/driver-licenses")]
+    public async Task<IActionResult> AddMyDriverLicense([FromBody] DriverLicenseCreateDto dto)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userIdClaim == null || !int.TryParse(userIdClaim, out var userId))
+            return Unauthorized();
+
+        var inspector = await _context.Inspectors.FirstOrDefaultAsync(i => i.UserId == userId);
+        if (inspector == null)
+            return NotFound("Профіль інспектора не знайдено");
+
+        var license = new DriverLicense
+        {
+            InspectorId = inspector.Id,
+            Category = dto.Category,
+            ObtainedDate = DateTime.SpecifyKind(dto.ObtainedDate, DateTimeKind.Utc),
+            Status = dto.Status,
+            TrainingUntil = dto.TrainingUntil.HasValue
+                ? DateTime.SpecifyKind(dto.TrainingUntil.Value, DateTimeKind.Utc)
+                : null
+        };
+
+        _context.DriverLicenses.Add(license);
+        await _context.SaveChangesAsync();
+        return Ok(new { license.Id });
+    }
+
+    [Authorize]
+    [HttpDelete("me/driver-licenses/{licenseId}")]
+    public async Task<IActionResult> RemoveMyDriverLicense(int licenseId)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userIdClaim == null || !int.TryParse(userIdClaim, out var userId))
+            return Unauthorized();
+
+        var inspector = await _context.Inspectors.FirstOrDefaultAsync(i => i.UserId == userId);
+        if (inspector == null)
+            return NotFound("Профіль інспектора не знайдено");
+
+        var license = await _context.DriverLicenses
+            .FirstOrDefaultAsync(d => d.Id == licenseId && d.InspectorId == inspector.Id);
+        if (license == null)
+            return NotFound();
+
+        _context.DriverLicenses.Remove(license);
         await _context.SaveChangesAsync();
         return NoContent();
     }

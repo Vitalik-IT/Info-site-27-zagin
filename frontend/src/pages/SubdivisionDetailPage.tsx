@@ -1,24 +1,78 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
-import Header from '../components/layout/Header';
-import PageWrapper from '../components/layout/PageWrapper';
+import { useState, useEffect, useCallback } from 'react';
+import { useParams, Link, useOutletContext } from 'react-router-dom';
+import type { AppLayoutContext } from '../components/layout/AppLayout';
 import Modal from '../components/common/Modal';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import { useConfirm } from '../hooks/useConfirm';
 import { useToastStore } from '../store/toastStore';
-import { getBarColor, getTextColor } from '../utils/formatting';
 import { useAuthStore } from '../store/authStore';
 import { subdivisionsApi } from '../api/subdivisions';
 import { inspectorsApi, positionsApi } from '../api/inspectors';
 import { staffingApi } from '../api/staffing';
 import { vehiclesApi } from '../api/vehicles';
 import { activityResultsApi } from '../api/activityResults';
-import type { ActivityResultListItem } from '../api/activityResults';
-import type { SubdivisionDetail, SubdivisionVehicle } from '../api/subdivisions';
+import type { ActivityResultListItem, ActivityResultDetail } from '../api/activityResults';
+import type { SubdivisionDetail } from '../api/subdivisions';
 import type { InspectorListItem } from '../api/subdivisions';
 import type { PositionItem, InspectorCreateData, InspectorDetail, DriverLicenseCreateData } from '../api/inspectors';
-import type { VehicleCreateData } from '../api/vehicles';
+type PeriodType = 'weekly' | 'monthly' | 'quarterly';
+
+function getWeeklyPeriod(): { from: string; to: string; label: string } {
+  const now = new Date();
+  const day = now.getDay(); // 0=Sun, 1=Mon, ..., 5=Fri, 6=Sat
+  // Last Friday: go back to most recent Friday (or today if Friday)
+  const diffToLastFri = day >= 5 ? day - 5 : day + 2;
+  const lastFri = new Date(now);
+  lastFri.setDate(now.getDate() - diffToLastFri);
+  // Current Thursday = lastFri + 6 days
+  const curThu = new Date(lastFri);
+  curThu.setDate(lastFri.getDate() + 6);
+  return {
+    from: formatDate(lastFri),
+    to: formatDate(curThu),
+    label: `${formatDateUk(lastFri)} – ${formatDateUk(curThu)}`,
+  };
+}
+
+function getMonthlyPeriod(): { from: string; to: string; label: string } {
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth(), 1);
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  return {
+    from: formatDate(first),
+    to: formatDate(last),
+    label: `${formatDateUk(first)} – ${formatDateUk(last)}`,
+  };
+}
+
+function getQuarterlyPeriod(): { from: string; to: string; label: string } {
+  const now = new Date();
+  const q = Math.floor(now.getMonth() / 3);
+  const first = new Date(now.getFullYear(), q * 3, 1);
+  const last = new Date(now.getFullYear(), q * 3 + 3, 0);
+  return {
+    from: formatDate(first),
+    to: formatDate(last),
+    label: `${formatDateUk(first)} – ${formatDateUk(last)}`,
+  };
+}
+
+function formatDate(d: Date): string {
+  return d.toISOString().split('T')[0];
+}
+
+function formatDateUk(d: Date): string {
+  return d.toLocaleDateString('uk-UA');
+}
+
+function getPeriod(type: PeriodType) {
+  switch (type) {
+    case 'weekly': return getWeeklyPeriod();
+    case 'monthly': return getMonthlyPeriod();
+    case 'quarterly': return getQuarterlyPeriod();
+  }
+}
 
 const emptyForm: InspectorCreateData = {
   subdivisionId: 0,
@@ -31,16 +85,6 @@ const emptyForm: InspectorCreateData = {
   isVacant: false,
 };
 
-const emptyVehicleForm: VehicleCreateData = {
-  subdivisionId: 0,
-  vehicleTypeId: 1,
-  brand: '',
-  model: '',
-  registrationNumber: '',
-  color: '',
-  year: null,
-};
-
 const emptyLicenseForm: DriverLicenseCreateData = {
   category: 'B',
   obtainedDate: '',
@@ -49,7 +93,7 @@ const emptyLicenseForm: DriverLicenseCreateData = {
 
 export default function SubdivisionDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
+  const { openSidebar } = useOutletContext<AppLayoutContext>();
   const [subdivision, setSubdivision] = useState<SubdivisionDetail | null>(null);
   const [positions, setPositions] = useState<PositionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,14 +112,6 @@ export default function SubdivisionDetailPage() {
   const [showStaffingModal, setShowStaffingModal] = useState(false);
   const [staffingEdits, setStaffingEdits] = useState<{ id: number; resourceType: string; authorized: number; actual: number }[]>([]);
 
-  // Vehicle state
-  const [showVehicleModal, setShowVehicleModal] = useState(false);
-  const [editingVehicleId, setEditingVehicleId] = useState<number | null>(null);
-  const [vehicleForm, setVehicleForm] = useState<VehicleCreateData>(emptyVehicleForm);
-
-  // Staffing resource detail modal state
-  const [staffingModalType, setStaffingModalType] = useState<string | null>(null);
-
   // Inspector detail modal state
   const [showInspectorDetail, setShowInspectorDetail] = useState(false);
   const [inspectorDetail, setInspectorDetail] = useState<InspectorDetail | null>(null);
@@ -83,6 +119,12 @@ export default function SubdivisionDetailPage() {
   const [licenseForm, setLicenseForm] = useState<DriverLicenseCreateData>(emptyLicenseForm);
   const [assignVehicleId, setAssignVehicleId] = useState<number | ''>('');
   const [inspectorActivities, setInspectorActivities] = useState<ActivityResultListItem[]>([]);
+
+  // Activity results state (subdivision level)
+  const [periodType, setPeriodType] = useState<PeriodType>('weekly');
+  const [activityResults, setActivityResults] = useState<ActivityResultListItem[]>([]);
+  const [activityDetails, setActivityDetails] = useState<ActivityResultDetail[]>([]);
+  const [activityLoading, setActivityLoading] = useState(false);
 
   const fetchData = async () => {
     if (!id) return;
@@ -103,7 +145,34 @@ export default function SubdivisionDetailPage() {
     }
   };
 
+  const fetchActivityResults = useCallback(async () => {
+    if (!id) return;
+    const period = getPeriod(periodType);
+    setActivityLoading(true);
+    try {
+      const results = await activityResultsApi.getAll({
+        subdivisionId: Number(id),
+        from: period.from,
+        to: period.to,
+      });
+      setActivityResults(results);
+      // Fetch details for each result to get detention breakdowns and nonRealizationReasons
+      if (results.length > 0) {
+        const details = await Promise.all(results.map(r => activityResultsApi.getById(r.id)));
+        setActivityDetails(details);
+      } else {
+        setActivityDetails([]);
+      }
+    } catch {
+      setActivityResults([]);
+      setActivityDetails([]);
+    } finally {
+      setActivityLoading(false);
+    }
+  }, [id, periodType]);
+
   useEffect(() => { fetchData(); }, [id]);
+  useEffect(() => { fetchActivityResults(); }, [fetchActivityResults]);
 
   const openAdd = () => {
     setEditingId(null);
@@ -182,57 +251,6 @@ export default function SubdivisionDetailPage() {
     }
   };
 
-  // Vehicle handlers
-  const openAddVehicle = () => {
-    setEditingVehicleId(null);
-    setVehicleForm({ ...emptyVehicleForm, subdivisionId: Number(id) });
-    setShowVehicleModal(true);
-  };
-
-  const openEditVehicle = (v: SubdivisionVehicle) => {
-    setEditingVehicleId(v.id);
-    setVehicleForm({
-      subdivisionId: v.subdivisionId,
-      vehicleTypeId: v.vehicleTypeId,
-      brand: v.brand,
-      model: v.model,
-      registrationNumber: v.registrationNumber,
-      color: v.color,
-      year: v.year,
-    });
-    setShowVehicleModal(true);
-  };
-
-  const handleVehicleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (editingVehicleId) {
-      await vehiclesApi.update(editingVehicleId, {
-        vehicleTypeId: vehicleForm.vehicleTypeId,
-        brand: vehicleForm.brand,
-        model: vehicleForm.model,
-        registrationNumber: vehicleForm.registrationNumber,
-        color: vehicleForm.color,
-        year: vehicleForm.year,
-      });
-    } else {
-      await vehiclesApi.create(vehicleForm);
-    }
-    setShowVehicleModal(false);
-    fetchData();
-  };
-
-  const handleDeleteVehicle = async (vehicleId: number) => {
-    const ok = await confirm('Видалити техніку?', 'Цю дію неможливо скасувати.', 'danger');
-    if (!ok) return;
-    try {
-      await vehiclesApi.delete(vehicleId);
-      addToast('success', 'Техніку видалено');
-      fetchData();
-    } catch (err: any) {
-      addToast('error', err?.userMessage || 'Не вдалося видалити техніку');
-    }
-  };
-
   // Inspector detail handlers
   const openInspectorDetail = async (inspId: number) => {
     try {
@@ -298,162 +316,34 @@ export default function SubdivisionDetailPage() {
     }
   };
 
-  const getVehicleTypesForResource = (resourceType: string): string[] => {
-    switch (resourceType) {
-      case 'ТЗСП': return ['Легковий автомобіль', 'Позашляховик', 'Мікроавтобус'];
-      case 'МТ': return ['Мотоцикл'];
-      case 'Квад': return ['Квадроцикл', 'Снігохід', 'Човен'];
-      default: return [];
-    }
-  };
-
-  const getStaffingModalTitle = (type: string): string => {
-    switch (type) {
-      case 'о/с': return 'Особовий склад';
-      case 'ТЗСП': return 'Транспортні засоби спеціального призначення';
-      case 'МТ': return 'Мототехніка';
-      case 'Квад': return 'Квадроцикли, снігоходи, човни';
-      default: return type;
-    }
-  };
-
-
-  const vehicleTypes = [
-    { id: 1, name: 'Легковий автомобіль' },
-    { id: 2, name: 'Позашляховик' },
-    { id: 3, name: 'Мікроавтобус' },
-    { id: 4, name: 'Квадроцикл' },
-    { id: 5, name: 'Мотоцикл' },
-    { id: 6, name: 'Снігохід' },
-    { id: 7, name: 'Човен' },
-  ];
-
   const inputClass = 'w-full px-4 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary focus:border-accent-green focus:outline-none';
 
   if (loading) {
     return (
-      <PageWrapper pageName="home"><Header />
-        <main className="max-w-7xl mx-auto px-4 py-8">
-          <div className="py-20"><LoadingSpinner size="lg" text="Завантаження..." /></div>
-        </main>
-      </PageWrapper>
+      <main className="max-w-7xl mx-auto px-4 py-8">
+        <div className="py-20"><LoadingSpinner size="lg" text="Завантаження..." /></div>
+      </main>
     );
   }
 
   if (error) {
     return (
-      <PageWrapper pageName="home"><Header />
-        <main className="max-w-7xl mx-auto px-4 py-8">
-          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center">
-            <p className="text-accent-red mb-4">{error}</p>
-            <button onClick={fetchData} className="px-4 py-2 bg-accent-green text-bg-primary rounded-lg text-sm font-semibold hover:bg-accent-green/90 transition-colors">
-              Спробувати знову
-            </button>
-          </div>
-        </main>
-      </PageWrapper>
+      <main className="max-w-7xl mx-auto px-4 py-8">
+        <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center">
+          <p className="text-accent-red mb-4">{error}</p>
+          <button onClick={fetchData} className="px-4 py-2 bg-accent-green text-bg-primary rounded-lg text-sm font-semibold hover:bg-accent-green/90 transition-colors">
+            Спробувати знову
+          </button>
+        </div>
+      </main>
     );
   }
 
   if (!subdivision) {
     return (
-      <PageWrapper pageName="home"><Header />
-        <main className="max-w-7xl mx-auto px-4 py-8">
-          <div className="text-center text-text-secondary py-20">Підрозділ не знайдено</div>
-        </main>
-      </PageWrapper>
-    );
-  }
-
-  const isVps = subdivision.parentId === null;
-
-  // ─── VPS view: show list of VIPS as cards ───
-  if (isVps) {
-    return (
-      <PageWrapper pageName="home">
-        <Header />
-        <main className="max-w-7xl mx-auto px-4 py-8">
-          <Link to="/" className="text-accent-green hover:underline text-sm mb-4 inline-block">&larr; Назад до ВПС</Link>
-
-          <div className="flex items-start justify-between mb-6">
-            <div>
-              <span className="inline-block px-2 py-0.5 text-xs font-medium rounded bg-accent-green/20 text-accent-green mb-2">Тип {subdivision.type}</span>
-              <h2 className="text-2xl font-bold text-text-primary">{subdivision.name}</h2>
-            </div>
-          </div>
-
-          {/* Aggregated Staffing */}
-          {subdivision.staffings.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-              {subdivision.staffings.map((st) => (
-                <div key={st.id} className="bg-bg-card border border-border-card rounded-xl p-4">
-                  <div className="flex justify-between text-sm mb-2">
-                    <span className="text-text-secondary">{st.resourceType}</span>
-                    <span className="text-text-primary">{st.actual} / {st.authorized}</span>
-                  </div>
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="text-text-secondary">Укомплектованість</span>
-                    <span className={`font-semibold ${getTextColor(st.percentage)}`}>{Math.round(st.percentage)}%</span>
-                  </div>
-                  <div className="w-full h-2 bg-border-card rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full ${getBarColor(st.percentage)}`} style={{ width: `${Math.min(100, st.percentage)}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* VIPS Cards */}
-          <div className="mb-4">
-            <h3 className="text-lg font-semibold text-text-primary">Відділення інспекторів ({subdivision.children.length})</h3>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {subdivision.children.map((child) => {
-              const totalAuth = child.staffings.reduce((a, st) => a + st.authorized, 0);
-              const totalAct = child.staffings.reduce((a, st) => a + st.actual, 0);
-              const pct = totalAuth > 0 ? (totalAct / totalAuth) * 100 : 0;
-
-              return (
-                <div
-                  key={child.id}
-                  onClick={() => navigate(`/subdivisions/${child.id}`)}
-                  className="bg-bg-card border border-border-card rounded-xl p-5 cursor-pointer hover:border-accent-green/50 transition-all duration-300 hover:shadow-lg hover:shadow-accent-green/5"
-                >
-                  <div className="mb-3">
-                    <h3 className="text-lg font-semibold text-text-primary">{child.name}</h3>
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-text-secondary">Особовий склад</span>
-                      <span className="text-text-primary">{totalAct} / {totalAuth}</span>
-                    </div>
-                    <div>
-                      <div className="flex justify-between text-xs mb-1">
-                        <span className="text-text-secondary">Укомплектованість</span>
-                        <span className={`font-semibold ${getTextColor(pct)}`}>{Math.round(pct)}%</span>
-                      </div>
-                      <div className="w-full h-2 bg-border-card rounded-full overflow-hidden">
-                        <div className={`h-full rounded-full transition-all duration-500 ${getBarColor(pct)}`} style={{ width: `${Math.min(100, pct)}%` }} />
-                      </div>
-                    </div>
-                    <div className="flex justify-between text-sm pt-1">
-                      <span className="text-text-secondary">Інспекторів</span>
-                      <span className="text-text-primary">{child.inspectorCount}</span>
-                    </div>
-                    {child.vacantCount > 0 && (
-                      <div className="flex justify-between text-sm">
-                        <span className="text-text-secondary">Вакантних</span>
-                        <span className="text-accent-yellow">{child.vacantCount}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </main>
-      </PageWrapper>
+      <main className="max-w-7xl mx-auto px-4 py-8">
+        <div className="text-center text-text-secondary py-20">Підрозділ не знайдено</div>
+      </main>
     );
   }
 
@@ -464,14 +354,213 @@ export default function SubdivisionDetailPage() {
     return (subdivision.vehicles || []).filter(v => !assignedIds.has(v.id));
   };
 
-  // ─── VIPS view: show inspectors, staffing, and vehicles ───
-  return (
-    <PageWrapper pageName="home">
-      <Header />
+  // Aggregated activity data
+  const period = getPeriod(periodType);
+  const totalReceived = activityResults.reduce((s, r) => s + r.receivedInfoCount, 0);
+  const totalVerified = activityResults.reduce((s, r) => s + r.verifiedInfoCount, 0);
+  const totalRealized = activityResults.reduce((s, r) => s + r.realizedInfoCount, 0);
+
+  const allReasons = activityDetails
+    .map(d => d.nonRealizationReasons)
+    .filter(Boolean)
+    .join('; ');
+
+  const detentionMap = new Map<string, { code: string; description: string; count: number }>();
+  for (const detail of activityDetails) {
+    for (const det of detail.detentionResults) {
+      const existing = detentionMap.get(det.articleCode);
+      if (existing) {
+        existing.count += det.count;
+      } else {
+        detentionMap.set(det.articleCode, { code: det.articleCode, description: det.articleDescription, count: det.count });
+      }
+    }
+  }
+  const aggregatedDetentions = Array.from(detentionMap.values());
+
+  // ─── Inspector full-page detail view ───
+  if (showInspectorDetail && inspectorDetail) {
+    return (
       <main className="max-w-7xl mx-auto px-4 py-8">
-        {subdivision.parentId && (
+        <button
+          onClick={() => { setShowInspectorDetail(false); setInspectorDetail(null); setInspectorActivities([]); }}
+          className="text-accent-green hover:underline text-sm mb-4 inline-block"
+        >
+          &larr; Назад до {subdivision.name}
+        </button>
+
+        <div className="bg-bg-card border border-border-card rounded-xl p-5 mb-6">
+          <div className="space-y-1 text-sm">
+            <div>
+              <span className="text-text-secondary">Підрозділ: </span>
+              <span className="text-text-primary">{inspectorDetail.subdivisionName}</span>
+            </div>
+            <div>
+              <span className="text-text-secondary">Посада: </span>
+              <span className="text-text-primary">{inspectorDetail.positionTitle}</span>
+            </div>
+            <div>
+              <span className="text-text-secondary">Звання: </span>
+              <span className="text-text-primary">{inspectorDetail.militaryRank || '—'}</span>
+            </div>
+            <div>
+              <span className="text-text-secondary">ПІБ: </span>
+              <span className="text-text-primary font-semibold">{inspectorDetail.lastName} {inspectorDetail.firstName} {inspectorDetail.patronymic}</span>
+            </div>
+            <div>
+              <span className="text-text-secondary">Дата призначення: </span>
+              <span className="text-text-primary">{inspectorDetail.appointmentDate ? new Date(inspectorDetail.appointmentDate).toLocaleDateString('uk-UA') : '—'}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-6">
+
+          {/* Driver Licenses */}
+          <div className="bg-bg-card border border-border-card rounded-xl p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-lg font-semibold text-text-primary">Водійське посвідчення</h3>
+              {canEdit && (
+                <button onClick={() => setShowAddLicense(!showAddLicense)} className="text-sm text-accent-green hover:underline">
+                  {showAddLicense ? 'Скасувати' : '+ Додати'}
+                </button>
+              )}
+            </div>
+            {inspectorDetail.driverLicenses.length === 0 && !showAddLicense && (
+              <p className="text-sm text-text-secondary">Немає категорій</p>
+            )}
+            {inspectorDetail.driverLicenses.length > 0 && (
+              <div className="space-y-2">
+                {inspectorDetail.driverLicenses.map(dl => (
+                  <div key={dl.id} className="flex items-center justify-between bg-bg-primary border border-border-card rounded-lg px-4 py-3 text-sm">
+                    <div>
+                      <span className="font-medium text-text-primary mr-3">Кат. {dl.category}</span>
+                      <span className="text-text-secondary">
+                        {new Date(dl.obtainedDate).toLocaleDateString('uk-UA')}
+                      </span>
+                      {dl.status && <span className="text-text-secondary ml-2">({dl.status})</span>}
+                    </div>
+                    {canEdit && (
+                      <button onClick={() => handleRemoveLicense(dl.id)} className="text-accent-red hover:underline text-xs">Видалити</button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {showAddLicense && (
+              <form onSubmit={handleAddLicense} className="mt-3 bg-bg-primary border border-border-card rounded-lg p-4 space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-text-secondary mb-1">Категорія</label>
+                    <select value={licenseForm.category} onChange={(e) => setLicenseForm({ ...licenseForm, category: e.target.value })} className={inputClass}>
+                      {['A', 'A1', 'B', 'B1', 'C', 'C1', 'D', 'D1', 'BE', 'CE', 'DE'].map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-text-secondary mb-1">Дата видачі</label>
+                    <input type="date" value={licenseForm.obtainedDate} onChange={(e) => setLicenseForm({ ...licenseForm, obtainedDate: e.target.value })} className={inputClass} required />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs text-text-secondary mb-1">Статус</label>
+                  <input type="text" value={licenseForm.status} onChange={(e) => setLicenseForm({ ...licenseForm, status: e.target.value })} className={inputClass} />
+                </div>
+                <button type="submit" className="w-full py-2 bg-accent-green text-bg-primary text-sm font-semibold rounded-lg hover:bg-accent-green/90 transition-colors">
+                  Додати категорію
+                </button>
+              </form>
+            )}
+          </div>
+
+          {/* Assigned Vehicles */}
+          <div className="bg-bg-card border border-border-card rounded-xl p-5">
+            <h3 className="text-lg font-semibold text-text-primary mb-3">Закріплена техніка</h3>
+            {inspectorDetail.vehicles.length === 0 && (
+              <p className="text-sm text-text-secondary">Немає закріпленої техніки</p>
+            )}
+            {inspectorDetail.vehicles.length > 0 && (
+              <div className="space-y-2">
+                {inspectorDetail.vehicles.map(v => (
+                  <div key={v.id} className="flex items-center justify-between bg-bg-primary border border-border-card rounded-lg px-4 py-3 text-sm">
+                    <span className="text-text-primary">{v.brand} {v.model} ({v.registrationNumber})</span>
+                    {canEdit && (
+                      <button onClick={() => handleUnassignVehicle(v.vehicleId)} className="text-accent-red hover:underline text-xs">Відкріпити</button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {canEdit && (
+              <div className="mt-3 flex items-center gap-2">
+                <select value={assignVehicleId} onChange={(e) => setAssignVehicleId(e.target.value ? Number(e.target.value) : '')} className={inputClass + ' text-sm'}>
+                  <option value="">Обрати техніку...</option>
+                  {getAvailableVehicles().map(v => (
+                    <option key={v.id} value={v.id}>{v.brand} {v.model} ({v.registrationNumber})</option>
+                  ))}
+                </select>
+                <button onClick={handleAssignVehicle} disabled={assignVehicleId === ''} className="px-4 py-2 bg-accent-green text-bg-primary text-sm font-semibold rounded-lg hover:bg-accent-green/90 transition-colors disabled:opacity-50 whitespace-nowrap">
+                  Закріпити
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Activity Results */}
+          <div className="bg-bg-card border border-border-card rounded-xl p-5">
+            <h3 className="text-lg font-semibold text-text-primary mb-3">Результати діяльності ({inspectorActivities.length})</h3>
+            {inspectorActivities.length === 0 ? (
+              <p className="text-sm text-text-secondary">Немає звітів</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border-card text-text-secondary">
+                      <th className="text-left px-4 py-2 font-medium">Період</th>
+                      <th className="text-right px-4 py-2 font-medium">Отримано</th>
+                      <th className="text-right px-4 py-2 font-medium">Перевірено</th>
+                      <th className="text-right px-4 py-2 font-medium">Реалізовано</th>
+                      <th className="text-right px-4 py-2 font-medium">Затримань</th>
+                      <th className="text-right px-4 py-2 font-medium">Дата</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inspectorActivities.map(act => (
+                      <tr key={act.id} className="border-b border-border-card last:border-0">
+                        <td className="px-4 py-2 text-text-primary whitespace-nowrap">
+                          {new Date(act.periodStart).toLocaleDateString('uk-UA')} – {new Date(act.periodEnd).toLocaleDateString('uk-UA')}
+                        </td>
+                        <td className="px-4 py-2 text-text-primary text-right">{act.receivedInfoCount}</td>
+                        <td className="px-4 py-2 text-text-primary text-right">{act.verifiedInfoCount}</td>
+                        <td className="px-4 py-2 text-text-primary text-right">{act.realizedInfoCount}</td>
+                        <td className="px-4 py-2 text-text-primary text-right">{act.totalDetentions}</td>
+                        <td className="px-4 py-2 text-text-secondary text-right whitespace-nowrap">
+                          {new Date(act.updatedAt).toLocaleDateString('uk-UA')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+        <ConfirmDialog {...confirmProps} />
+      </main>
+    );
+  }
+
+  // ─── VIPS view: compact inspectors, staffing table, activity results ───
+  return (
+    <main className="max-w-7xl mx-auto px-4 py-8">
+        {subdivision.parentId ? (
           <Link to={`/subdivisions/${subdivision.parentId}`} className="text-accent-green hover:underline text-sm mb-4 inline-block">
             &larr; Назад до {subdivision.parentName || 'ВПС'}
+          </Link>
+        ) : (
+          <Link to="/" onClick={() => openSidebar()} className="text-accent-green hover:underline text-sm mb-4 inline-block">
+            &larr; Назад до ВПС
           </Link>
         )}
 
@@ -490,82 +579,59 @@ export default function SubdivisionDetailPage() {
           )}
         </div>
 
-        {/* Staffing */}
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-lg font-semibold text-text-primary">Укомплектованість</h3>
-          {canEdit && (
-            <button onClick={openStaffingEdit} className="text-sm text-accent-green hover:underline">
-              Редагувати
-            </button>
-          )}
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-          {subdivision.staffings.map((st) => (
-            <div
-              key={st.id}
-              onClick={() => setStaffingModalType(st.resourceType)}
-              className="bg-bg-card border border-border-card rounded-xl p-4 cursor-pointer hover:border-accent-green/50 transition-all duration-300 hover:shadow-lg hover:shadow-accent-green/5"
-            >
-              <div className="flex justify-between text-sm mb-2">
-                <span className="text-text-secondary">{st.resourceType}</span>
-                <span className="text-text-primary">{st.actual} / {st.authorized}</span>
-              </div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-text-secondary">Укомплектованість</span>
-                <span className={`font-semibold ${getTextColor(st.percentage)}`}>{Math.round(st.percentage)}%</span>
-              </div>
-              <div className="w-full h-2 bg-border-card rounded-full overflow-hidden">
-                <div className={`h-full rounded-full ${getBarColor(st.percentage)}`} style={{ width: `${Math.min(100, st.percentage)}%` }} />
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Inspectors Table */}
-        <div className="bg-bg-card border border-border-card rounded-xl overflow-hidden mb-8">
-          <div className="px-5 py-4 border-b border-border-card">
-            <h3 className="text-lg font-semibold text-text-primary">Особовий склад ({subdivision.inspectors.length})</h3>
+        {/* Section 1: Compact inspector list */}
+        <div className="bg-bg-card border border-border-card rounded-xl mb-6 overflow-hidden">
+          <div className="px-5 py-3 border-b border-border-card">
+            <h3 className="text-lg font-semibold text-text-primary">Група моніторенгу обстановки</h3>
           </div>
           {subdivision.inspectors.length === 0 ? (
-            <div className="p-8 text-center text-text-secondary">Немає інспекторів</div>
+            <div className="p-6 text-center text-text-secondary text-sm">Немає інспекторів</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border-card text-text-secondary">
-                    <th className="text-left px-5 py-3 font-medium">Посада</th>
-                    <th className="text-left px-5 py-3 font-medium">Звання</th>
-                    <th className="text-left px-5 py-3 font-medium">ПІБ</th>
-                    <th className="text-left px-5 py-3 font-medium">Підрозділ</th>
-                    <th className="text-left px-5 py-3 font-medium">Дата призначення</th>
-                    <th className="text-left px-5 py-3 font-medium">Статус</th>
-                    {canEdit && <th className="text-right px-5 py-3 font-medium">Дії</th>}
+                    <th className="text-left px-4 py-2 font-medium whitespace-nowrap">Посада</th>
+                    <th className="text-left px-4 py-2 font-medium whitespace-nowrap">Звання</th>
+                    <th className="text-left px-4 py-2 font-medium whitespace-nowrap">ПІБ</th>
+                    {canEdit && <th className="text-right px-4 py-2 font-medium whitespace-nowrap">Дії</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {subdivision.inspectors.map((insp) => (
-                    <tr key={insp.id} className={`border-b border-border-card last:border-0 ${insp.isVacant ? 'bg-accent-yellow/5' : ''}`}>
-                      <td className="px-5 py-3 text-text-primary">{insp.positionTitle}</td>
-                      <td className="px-5 py-3 text-text-primary">{insp.militaryRank || '—'}</td>
-                      <td className="px-5 py-3">
-                        {insp.isVacant
-                          ? <span className="text-accent-yellow font-medium">ВАКАНСІЯ</span>
-                          : <button onClick={() => openInspectorDetail(insp.id)} className="text-text-primary hover:text-accent-green hover:underline">{insp.lastName} {insp.firstName} {insp.patronymic}</button>
-                        }
-                      </td>
-                      <td className="px-5 py-3 text-text-secondary">{insp.subdivisionName}</td>
-                      <td className="px-5 py-3 text-text-secondary">{insp.appointmentDate ? new Date(insp.appointmentDate).toLocaleDateString('uk-UA') : '—'}</td>
-                      <td className="px-5 py-3">
-                        {insp.isVacant
-                          ? <span className="px-2 py-0.5 text-xs rounded bg-accent-yellow/20 text-accent-yellow">Вакантна</span>
-                          : <span className="px-2 py-0.5 text-xs rounded bg-accent-green/20 text-accent-green">Зайнята</span>
-                        }
+                    <tr
+                      key={insp.id}
+                      className={`border-b border-border-card last:border-0 ${
+                        insp.isVacant ? 'bg-accent-yellow/5' : 'hover:bg-bg-primary/50 cursor-pointer'
+                      }`}
+                      onClick={() => { if (!insp.isVacant) openInspectorDetail(insp.id); }}
+                    >
+                      <td className="px-4 py-2 text-text-secondary whitespace-nowrap">{insp.positionTitle}</td>
+                      <td className="px-4 py-2 text-text-secondary whitespace-nowrap">{insp.militaryRank || '—'}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">
+                        {insp.isVacant ? (
+                          <span className="text-accent-yellow font-medium">ВАКАНСІЯ</span>
+                        ) : (
+                          <span className="text-text-primary hover:text-accent-green">
+                            {insp.lastName} {insp.firstName} {insp.patronymic}
+                          </span>
+                        )}
                       </td>
                       {canEdit && (
-                        <td className="px-5 py-3 text-right space-x-2">
-                          <button onClick={() => openEdit(insp)} className="text-accent-green hover:underline text-xs">Редагувати</button>
+                        <td className="px-4 py-2 text-right whitespace-nowrap">
+                          <button
+                            onClick={(e) => { e.stopPropagation(); openEdit(insp); }}
+                            className="text-accent-green hover:underline text-xs mr-2"
+                          >
+                            Ред.
+                          </button>
                           {user?.role === 'Admin' && (
-                            <button onClick={() => handleDelete(insp.id)} className="text-accent-red hover:underline text-xs">Видалити</button>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleDelete(insp.id); }}
+                              className="text-accent-red hover:underline text-xs"
+                            >
+                              Вид.
+                            </button>
                           )}
                         </td>
                       )}
@@ -577,61 +643,118 @@ export default function SubdivisionDetailPage() {
           )}
         </div>
 
-        {/* Vehicles Table */}
-        <div className="bg-bg-card border border-border-card rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-border-card flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-text-primary">Техніка ({subdivision.vehicles?.length || 0})</h3>
+        {/* Section 2: Staffing table */}
+        <div className="bg-bg-card border border-border-card rounded-xl mb-6">
+          <div className="px-5 py-3 border-b border-border-card flex items-center justify-between">
+            <h3 className="text-lg font-semibold text-text-primary">Укомплектованість</h3>
             {canEdit && (
-              <button onClick={openAddVehicle} className="px-3 py-1.5 bg-accent-green text-bg-primary text-sm font-semibold rounded-lg hover:bg-accent-green/90 transition-colors">
-                + Додати
+              <button onClick={openStaffingEdit} className="text-sm text-accent-green hover:underline">
+                Редагувати
               </button>
             )}
           </div>
-          {(!subdivision.vehicles || subdivision.vehicles.length === 0) ? (
-            <div className="p-8 text-center text-text-secondary">Немає техніки</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border-card text-text-secondary">
-                    <th className="text-left px-5 py-3 font-medium">Тип</th>
-                    <th className="text-left px-5 py-3 font-medium">Марка</th>
-                    <th className="text-left px-5 py-3 font-medium">Модель</th>
-                    <th className="text-left px-5 py-3 font-medium">Р/Н</th>
-                    <th className="text-left px-5 py-3 font-medium">Колір</th>
-                    <th className="text-left px-5 py-3 font-medium">Рік</th>
-                    <th className="text-left px-5 py-3 font-medium">Закріплений</th>
-                    {canEdit && <th className="text-right px-5 py-3 font-medium">Дії</th>}
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border-card text-text-secondary">
+                  <th className="text-left px-5 py-2.5 font-medium">Тип ресурсу</th>
+                  <th className="text-center px-5 py-2.5 font-medium">Штат</th>
+                  <th className="text-center px-5 py-2.5 font-medium">Внаявності</th>
+                  <th className="text-center px-5 py-2.5 font-medium">%</th>
+                </tr>
+              </thead>
+              <tbody>
+                {subdivision.staffings.map((st) => (
+                  <tr key={st.id} className="border-b border-border-card last:border-0">
+                    <td className="px-5 py-2.5 text-text-primary">{st.resourceType}</td>
+                    <td className="px-5 py-2.5 text-text-primary text-center">{st.authorized}</td>
+                    <td className="px-5 py-2.5 text-text-primary text-center">{st.actual}</td>
+                    <td className={`px-5 py-2.5 text-center font-semibold ${
+                      st.percentage >= 80 ? 'text-accent-green' : st.percentage >= 50 ? 'text-accent-yellow' : 'text-accent-red'
+                    }`}>
+                      {Math.round(st.percentage)}%
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {subdivision.vehicles.map((v) => (
-                    <tr key={v.id} className="border-b border-border-card last:border-0">
-                      <td className="px-5 py-3 text-text-secondary">{v.vehicleTypeName}</td>
-                      <td className="px-5 py-3 text-text-primary">{v.brand}</td>
-                      <td className="px-5 py-3 text-text-primary">{v.model}</td>
-                      <td className="px-5 py-3 text-text-primary font-mono">{v.registrationNumber}</td>
-                      <td className="px-5 py-3 text-text-secondary">{v.color || '—'}</td>
-                      <td className="px-5 py-3 text-text-secondary">{v.year || '—'}</td>
-                      <td className="px-5 py-3 text-text-secondary">
-                        {v.assignedInspectors.length > 0
-                          ? v.assignedInspectors.map(ai => ai.fullName).join(', ')
-                          : '—'}
-                      </td>
-                      {canEdit && (
-                        <td className="px-5 py-3 text-right space-x-2">
-                          <button onClick={() => openEditVehicle(v)} className="text-accent-green hover:underline text-xs">Редагувати</button>
-                          {user?.role === 'Admin' && (
-                            <button onClick={() => handleDeleteVehicle(v.id)} className="text-accent-red hover:underline text-xs">Видалити</button>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Section 3: Activity Results */}
+        <div className="bg-bg-card border border-border-card rounded-xl mb-6">
+          <div className="px-5 py-3 border-b border-border-card">
+            <h3 className="text-lg font-semibold text-text-primary mb-3">Результати діальності</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              {([
+                { key: 'weekly' as PeriodType, label: 'Тижневий' },
+                { key: 'monthly' as PeriodType, label: 'Місячний' },
+                { key: 'quarterly' as PeriodType, label: 'Квартальний' },
+              ]).map((p) => (
+                <button
+                  key={p.key}
+                  onClick={() => setPeriodType(p.key)}
+                  className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors ${
+                    periodType === p.key
+                      ? 'bg-accent-green text-bg-primary'
+                      : 'bg-bg-primary text-text-secondary border border-border-card hover:border-accent-green/50'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <span className="text-text-secondary text-xs ml-2">({period.label})</span>
             </div>
-          )}
+          </div>
+
+          <div className="px-5 py-4">
+            {activityLoading ? (
+              <div className="py-6"><LoadingSpinner size="sm" text="Завантаження..." /></div>
+            ) : activityResults.length === 0 ? (
+              <p className="text-text-secondary text-sm py-4 text-center">Немає даних за обраний період</p>
+            ) : (
+              <div className="space-y-4">
+                {/* Summary counts */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="bg-bg-primary border border-border-card rounded-lg p-3">
+                    <div className="text-text-secondary text-xs mb-1">Отримані інформації</div>
+                    <div className="text-text-primary text-xl font-bold">{totalReceived}</div>
+                  </div>
+                  <div className="bg-bg-primary border border-border-card rounded-lg p-3">
+                    <div className="text-text-secondary text-xs mb-1">Перевірені інформації</div>
+                    <div className="text-text-primary text-xl font-bold">{totalVerified}</div>
+                  </div>
+                  <div className="bg-bg-primary border border-border-card rounded-lg p-3">
+                    <div className="text-text-secondary text-xs mb-1">Реалізовані інформації</div>
+                    <div className="text-text-primary text-xl font-bold">{totalRealized}</div>
+                  </div>
+                </div>
+
+                {/* Non-realization reasons */}
+                {allReasons && (
+                  <div className="bg-bg-primary border border-border-card rounded-lg p-3">
+                    <div className="text-text-secondary text-xs mb-1">Причини не реалізації</div>
+                    <div className="text-text-primary text-sm">{allReasons}</div>
+                  </div>
+                )}
+
+                {/* Detention results */}
+                {aggregatedDetentions.length > 0 && (
+                  <div>
+                    <div className="text-text-secondary text-xs mb-2 font-medium">Результати затримань</div>
+                    <div className="space-y-1">
+                      {aggregatedDetentions.map((det) => (
+                        <div key={det.code} className="flex items-center justify-between bg-bg-primary border border-border-card rounded-lg px-3 py-2 text-sm">
+                          <span className="text-text-primary">ст. {det.code}</span>
+                          <span className="text-text-primary font-semibold">{det.count}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Add/Edit Inspector Modal */}
@@ -833,303 +956,7 @@ export default function SubdivisionDetailPage() {
           </div>
         </Modal>
 
-        {/* Add/Edit Vehicle Modal */}
-        <Modal isOpen={showVehicleModal} onClose={() => setShowVehicleModal(false)} title={editingVehicleId ? 'Редагувати техніку' : 'Додати техніку'}>
-          <form onSubmit={handleVehicleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm text-text-secondary mb-1">Тип техніки</label>
-              <select value={vehicleForm.vehicleTypeId} onChange={(e) => setVehicleForm({ ...vehicleForm, vehicleTypeId: Number(e.target.value) })} className={inputClass} required>
-                {vehicleTypes.map((vt) => <option key={vt.id} value={vt.id}>{vt.name}</option>)}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm text-text-secondary mb-1">Марка</label>
-                <input type="text" value={vehicleForm.brand} onChange={(e) => setVehicleForm({ ...vehicleForm, brand: e.target.value })} className={inputClass} required />
-              </div>
-              <div>
-                <label className="block text-sm text-text-secondary mb-1">Модель</label>
-                <input type="text" value={vehicleForm.model} onChange={(e) => setVehicleForm({ ...vehicleForm, model: e.target.value })} className={inputClass} required />
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm text-text-secondary mb-1">Реєстраційний номер</label>
-              <input type="text" value={vehicleForm.registrationNumber} onChange={(e) => setVehicleForm({ ...vehicleForm, registrationNumber: e.target.value })} className={inputClass} required />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm text-text-secondary mb-1">Колір</label>
-                <input type="text" value={vehicleForm.color} onChange={(e) => setVehicleForm({ ...vehicleForm, color: e.target.value })} className={inputClass} />
-              </div>
-              <div>
-                <label className="block text-sm text-text-secondary mb-1">Рік випуску</label>
-                <input type="number" value={vehicleForm.year || ''} onChange={(e) => setVehicleForm({ ...vehicleForm, year: e.target.value ? Number(e.target.value) : null })} className={inputClass} />
-              </div>
-            </div>
-            <button type="submit" className="w-full py-2 bg-accent-green text-bg-primary font-semibold rounded-lg hover:bg-accent-green/90 transition-colors">
-              {editingVehicleId ? 'Зберегти' : 'Створити'}
-            </button>
-          </form>
-        </Modal>
-
-        {/* Staffing Resource Detail Modal */}
-        <Modal isOpen={staffingModalType !== null} onClose={() => setStaffingModalType(null)} title={staffingModalType ? getStaffingModalTitle(staffingModalType) : ''}>
-          {staffingModalType === 'о/с' ? (
-            <div className="overflow-x-auto">
-              {subdivision.inspectors.length === 0 ? (
-                <p className="text-center text-text-secondary py-4">Немає інспекторів</p>
-              ) : (
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border-card text-text-secondary">
-                      <th className="text-left px-3 py-2 font-medium">ПІБ</th>
-                      <th className="text-left px-3 py-2 font-medium">Посада</th>
-                      <th className="text-left px-3 py-2 font-medium">Звання</th>
-                      <th className="text-left px-3 py-2 font-medium">Дата призн.</th>
-                      <th className="text-left px-3 py-2 font-medium">Статус</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {subdivision.inspectors.map((insp) => (
-                      <tr
-                        key={insp.id}
-                        onClick={() => { if (!insp.isVacant) { setStaffingModalType(null); openInspectorDetail(insp.id); } }}
-                        className={`border-b border-border-card last:border-0 ${insp.isVacant ? 'bg-accent-yellow/5' : 'cursor-pointer hover:bg-bg-primary/50'}`}
-                      >
-                        <td className="px-3 py-2">
-                          {insp.isVacant
-                            ? <span className="text-accent-yellow font-medium">ВАКАНСІЯ</span>
-                            : <span className="text-text-primary hover:text-accent-green">{insp.lastName} {insp.firstName} {insp.patronymic}</span>
-                          }
-                        </td>
-                        <td className="px-3 py-2 text-text-secondary">{insp.positionTitle}</td>
-                        <td className="px-3 py-2 text-text-secondary">{insp.militaryRank || '—'}</td>
-                        <td className="px-3 py-2 text-text-secondary">{insp.appointmentDate ? new Date(insp.appointmentDate).toLocaleDateString('uk-UA') : '—'}</td>
-                        <td className="px-3 py-2">
-                          {insp.isVacant
-                            ? <span className="px-2 py-0.5 text-xs rounded bg-accent-yellow/20 text-accent-yellow">Вакантна</span>
-                            : <span className="px-2 py-0.5 text-xs rounded bg-accent-green/20 text-accent-green">Зайнята</span>
-                          }
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          ) : staffingModalType ? (
-            <div className="overflow-x-auto">
-              {(() => {
-                const vehicleTypes = getVehicleTypesForResource(staffingModalType);
-                const filtered = (subdivision.vehicles || []).filter(v => vehicleTypes.includes(v.vehicleTypeName));
-                if (filtered.length === 0) {
-                  return <p className="text-center text-text-secondary py-4">Немає техніки цього типу</p>;
-                }
-                return (
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border-card text-text-secondary">
-                        <th className="text-left px-3 py-2 font-medium">Тип</th>
-                        <th className="text-left px-3 py-2 font-medium">Марка</th>
-                        <th className="text-left px-3 py-2 font-medium">Модель</th>
-                        <th className="text-left px-3 py-2 font-medium">Р/Н</th>
-                        <th className="text-left px-3 py-2 font-medium">Колір</th>
-                        <th className="text-left px-3 py-2 font-medium">Рік</th>
-                        <th className="text-left px-3 py-2 font-medium">Закріплений</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filtered.map((v) => (
-                        <tr key={v.id} className="border-b border-border-card last:border-0">
-                          <td className="px-3 py-2 text-text-secondary">{v.vehicleTypeName}</td>
-                          <td className="px-3 py-2 text-text-primary">{v.brand}</td>
-                          <td className="px-3 py-2 text-text-primary">{v.model}</td>
-                          <td className="px-3 py-2 text-text-primary font-mono">{v.registrationNumber}</td>
-                          <td className="px-3 py-2 text-text-secondary">{v.color || '—'}</td>
-                          <td className="px-3 py-2 text-text-secondary">{v.year || '—'}</td>
-                          <td className="px-3 py-2 text-text-secondary">
-                            {v.assignedInspectors.length > 0
-                              ? v.assignedInspectors.map(ai => ai.fullName).join(', ')
-                              : '—'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                );
-              })()}
-            </div>
-          ) : null}
-        </Modal>
-
-        {/* Inspector Detail Modal */}
-        <Modal isOpen={showInspectorDetail} onClose={() => { setShowInspectorDetail(false); setInspectorDetail(null); setInspectorActivities([]); }} title={inspectorDetail ? `${inspectorDetail.lastName} ${inspectorDetail.firstName} ${inspectorDetail.patronymic}` : ''}>
-          {inspectorDetail && (
-            <div className="space-y-5">
-              {/* General Info */}
-              <div>
-                <h4 className="text-sm font-semibold text-text-primary mb-2">Загальна інформація</h4>
-                <div className="bg-bg-primary border border-border-card rounded-lg p-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                  <div>
-                    <span className="text-text-secondary">Підрозділ: </span>
-                    <span className="text-text-primary">{inspectorDetail.subdivisionName}</span>
-                  </div>
-                  <div>
-                    <span className="text-text-secondary">Посада: </span>
-                    <span className="text-text-primary">{inspectorDetail.positionTitle}</span>
-                  </div>
-                  <div>
-                    <span className="text-text-secondary">Звання: </span>
-                    <span className="text-text-primary">{inspectorDetail.militaryRank || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="text-text-secondary">Дата призначення: </span>
-                    <span className="text-text-primary">{inspectorDetail.appointmentDate ? new Date(inspectorDetail.appointmentDate).toLocaleDateString('uk-UA') : '—'}</span>
-                  </div>
-                  <div>
-                    <span className="text-text-secondary">Статус: </span>
-                    {inspectorDetail.isVacant
-                      ? <span className="text-accent-yellow">Вакантна</span>
-                      : <span className="text-accent-green">Зайнята</span>
-                    }
-                  </div>
-                </div>
-              </div>
-
-              {/* Driver Licenses */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h4 className="text-sm font-semibold text-text-primary">Водійське посвідчення</h4>
-                  {canEdit && (
-                    <button onClick={() => setShowAddLicense(!showAddLicense)} className="text-xs text-accent-green hover:underline">
-                      {showAddLicense ? 'Скасувати' : '+ Додати'}
-                    </button>
-                  )}
-                </div>
-                {inspectorDetail.driverLicenses.length === 0 && !showAddLicense && (
-                  <p className="text-xs text-text-secondary">Немає категорій</p>
-                )}
-                {inspectorDetail.driverLicenses.length > 0 && (
-                  <div className="space-y-1">
-                    {inspectorDetail.driverLicenses.map(dl => (
-                      <div key={dl.id} className="flex items-center justify-between bg-bg-primary border border-border-card rounded-lg px-3 py-2 text-sm">
-                        <div>
-                          <span className="font-medium text-text-primary mr-2">Кат. {dl.category}</span>
-                          <span className="text-text-secondary text-xs">
-                            {new Date(dl.obtainedDate).toLocaleDateString('uk-UA')}
-                          </span>
-                          {dl.status && <span className="text-text-secondary text-xs ml-2">({dl.status})</span>}
-                        </div>
-                        {canEdit && (
-                          <button onClick={() => handleRemoveLicense(dl.id)} className="text-accent-red hover:underline text-xs">Видалити</button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {showAddLicense && (
-                  <form onSubmit={handleAddLicense} className="mt-2 bg-bg-primary border border-border-card rounded-lg p-3 space-y-3">
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs text-text-secondary mb-1">Категорія</label>
-                        <select value={licenseForm.category} onChange={(e) => setLicenseForm({ ...licenseForm, category: e.target.value })} className={inputClass}>
-                          {['A', 'A1', 'B', 'B1', 'C', 'C1', 'D', 'D1', 'BE', 'CE', 'DE'].map(c => (
-                            <option key={c} value={c}>{c}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs text-text-secondary mb-1">Дата видачі</label>
-                        <input type="date" value={licenseForm.obtainedDate} onChange={(e) => setLicenseForm({ ...licenseForm, obtainedDate: e.target.value })} className={inputClass} required />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-xs text-text-secondary mb-1">Статус</label>
-                      <input type="text" value={licenseForm.status} onChange={(e) => setLicenseForm({ ...licenseForm, status: e.target.value })} className={inputClass} />
-                    </div>
-                    <button type="submit" className="w-full py-1.5 bg-accent-green text-bg-primary text-sm font-semibold rounded-lg hover:bg-accent-green/90 transition-colors">
-                      Додати категорію
-                    </button>
-                  </form>
-                )}
-              </div>
-
-              {/* Assigned Vehicles */}
-              <div>
-                <h4 className="text-sm font-semibold text-text-primary mb-2">Закріплена техніка</h4>
-                {inspectorDetail.vehicles.length === 0 && (
-                  <p className="text-xs text-text-secondary">Немає закріпленої техніки</p>
-                )}
-                {inspectorDetail.vehicles.length > 0 && (
-                  <div className="space-y-1">
-                    {inspectorDetail.vehicles.map(v => (
-                      <div key={v.id} className="flex items-center justify-between bg-bg-primary border border-border-card rounded-lg px-3 py-2 text-sm">
-                        <span className="text-text-primary">{v.brand} {v.model} ({v.registrationNumber})</span>
-                        {canEdit && (
-                          <button onClick={() => handleUnassignVehicle(v.vehicleId)} className="text-accent-red hover:underline text-xs">Відкріпити</button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {canEdit && (
-                  <div className="mt-2 flex items-center gap-2">
-                    <select value={assignVehicleId} onChange={(e) => setAssignVehicleId(e.target.value ? Number(e.target.value) : '')} className={inputClass + ' text-sm'}>
-                      <option value="">Обрати техніку...</option>
-                      {getAvailableVehicles().map(v => (
-                        <option key={v.id} value={v.id}>{v.brand} {v.model} ({v.registrationNumber})</option>
-                      ))}
-                    </select>
-                    <button onClick={handleAssignVehicle} disabled={assignVehicleId === ''} className="px-3 py-2 bg-accent-green text-bg-primary text-sm font-semibold rounded-lg hover:bg-accent-green/90 transition-colors disabled:opacity-50 whitespace-nowrap">
-                      Закріпити
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Activity Results */}
-              <div>
-                <h4 className="text-sm font-semibold text-text-primary mb-2">Звіти діяльності ({inspectorActivities.length})</h4>
-                {inspectorActivities.length === 0 ? (
-                  <p className="text-xs text-text-secondary">Немає звітів</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-border-card text-text-secondary">
-                          <th className="text-left px-3 py-2 font-medium text-xs">Період</th>
-                          <th className="text-right px-3 py-2 font-medium text-xs">Отримано</th>
-                          <th className="text-right px-3 py-2 font-medium text-xs">Перевірено</th>
-                          <th className="text-right px-3 py-2 font-medium text-xs">Реалізовано</th>
-                          <th className="text-right px-3 py-2 font-medium text-xs">Затримань</th>
-                          <th className="text-right px-3 py-2 font-medium text-xs">Дата</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {inspectorActivities.map(act => (
-                          <tr key={act.id} className="border-b border-border-card last:border-0">
-                            <td className="px-3 py-2 text-text-primary whitespace-nowrap">
-                              {new Date(act.periodStart).toLocaleDateString('uk-UA')} – {new Date(act.periodEnd).toLocaleDateString('uk-UA')}
-                            </td>
-                            <td className="px-3 py-2 text-text-primary text-right">{act.receivedInfoCount}</td>
-                            <td className="px-3 py-2 text-text-primary text-right">{act.verifiedInfoCount}</td>
-                            <td className="px-3 py-2 text-text-primary text-right">{act.realizedInfoCount}</td>
-                            <td className="px-3 py-2 text-text-primary text-right">{act.totalDetentions}</td>
-                            <td className="px-3 py-2 text-text-secondary text-right whitespace-nowrap">
-                              {new Date(act.updatedAt).toLocaleDateString('uk-UA')}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </Modal>
         <ConfirmDialog {...confirmProps} />
-      </main>
-    </PageWrapper>
+    </main>
   );
 }

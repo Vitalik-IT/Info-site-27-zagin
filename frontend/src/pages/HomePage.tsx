@@ -1,7 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Header from '../components/layout/Header';
-import PageWrapper from '../components/layout/PageWrapper';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import { useToastStore } from '../store/toastStore';
 import { getBarColor, getTextColor } from '../utils/formatting';
@@ -81,35 +79,27 @@ export default function HomePage() {
 
   if (loading) {
     return (
-      <PageWrapper pageName="home">
-        <Header />
-        <main className="max-w-7xl mx-auto px-4 py-8">
-          <div className="py-20"><LoadingSpinner size="lg" text="Завантаження..." /></div>
-        </main>
-      </PageWrapper>
+      <main className="max-w-7xl mx-auto px-4 py-8">
+        <div className="py-20"><LoadingSpinner size="lg" text="Завантаження..." /></div>
+      </main>
     );
   }
 
   if (error) {
     return (
-      <PageWrapper pageName="home">
-        <Header />
-        <main className="max-w-7xl mx-auto px-4 py-8">
-          <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center">
-            <p className="text-accent-red mb-4">{error}</p>
-            <button onClick={fetchData} className="px-4 py-2 bg-accent-green text-bg-primary rounded-lg text-sm font-semibold hover:bg-accent-green/90 transition-colors">
-              Спробувати знову
-            </button>
-          </div>
-        </main>
-      </PageWrapper>
+      <main className="max-w-7xl mx-auto px-4 py-8">
+        <div className="bg-bg-card border border-border-card rounded-xl p-8 text-center">
+          <p className="text-accent-red mb-4">{error}</p>
+          <button onClick={fetchData} className="px-4 py-2 bg-accent-green text-bg-primary rounded-lg text-sm font-semibold hover:bg-accent-green/90 transition-colors">
+            Спробувати знову
+          </button>
+        </div>
+      </main>
     );
   }
 
   return (
-    <PageWrapper pageName="home">
-      <Header />
-      <main className="max-w-7xl mx-auto px-4 py-8 animate-fade-in-up">
+    <main className="max-w-7xl mx-auto px-4 py-8 animate-fade-in-up">
         <div className="flex items-center justify-between mb-8">
           <div>
             <h2 className="text-3xl font-bold text-text-primary mb-2">
@@ -163,7 +153,7 @@ export default function HomePage() {
 
                   <div className="space-y-3">
                     <div className="flex justify-between text-sm">
-                      <span className="text-text-secondary">Особовий склад</span>
+                      <span className="text-text-secondary">Група моніторенгу обстановки</span>
                       <span className="text-text-primary">{totalAct} / {totalAuth}</span>
                     </div>
                     <div>
@@ -277,7 +267,6 @@ export default function HomePage() {
             </table>
           </div>
         )}
-      </main>
-    </PageWrapper>
+    </main>
   );
 }

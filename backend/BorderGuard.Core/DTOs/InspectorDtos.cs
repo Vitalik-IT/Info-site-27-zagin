@@ -57,6 +57,14 @@ public class InspectorUpdateDto
     public bool IsVacant { get; set; }
 }
 
+public class InspectorSelfUpdateDto
+{
+    public string MilitaryRank { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string FirstName { get; set; } = string.Empty;
+    public string Patronymic { get; set; } = string.Empty;
+}
+
 public class DriverLicenseDto
 {
     public int Id { get; set; }

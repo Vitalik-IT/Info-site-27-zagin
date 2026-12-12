@@ -1,6 +1,4 @@
 import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
-import Header from '../components/layout/Header';
-import PageWrapper from '../components/layout/PageWrapper';
 import Modal from '../components/common/Modal';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import LoadingSpinner from '../components/common/LoadingSpinner';
@@ -252,14 +250,12 @@ export default function PersonalPage() {
   };
 
   return (
-    <PageWrapper pageName="personal">
-      <Header />
-      <main className="max-w-7xl mx-auto px-4 py-8">
+    <main className="max-w-7xl mx-auto px-4 py-8">
         {/* Page header */}
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-text-primary mb-2">
             <span className="text-6xl font-bold text-text-secondary/10 mr-3">03</span>
-            Результати діяльності
+          Персональний кабінет
           </h2>
           <p className="text-text-secondary">Результати діяльності інспекторів</p>
         </div>
@@ -673,7 +669,6 @@ export default function PersonalPage() {
           )}
         </Modal>
         <ConfirmDialog {...confirmProps} />
-      </main>
-    </PageWrapper>
+    </main>
   );
 }

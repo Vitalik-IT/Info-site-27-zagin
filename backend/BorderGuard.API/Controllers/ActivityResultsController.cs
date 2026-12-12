@@ -60,6 +60,7 @@ public class ActivityResultsController : ControllerBase
             VerifiedInfoCount = a.VerifiedInfoCount,
             RealizedInfoCount = a.RealizedInfoCount,
             TotalDetentions = a.DetentionResults.Sum(d => d.Count),
+            NonRealizationReasons = a.NonRealizationReasons,
             UpdatedAt = a.UpdatedAt,
         });
 
@@ -155,8 +156,8 @@ public class ActivityResultsController : ControllerBase
 
         entity.InspectorId = dto.InspectorId;
         entity.SubdivisionId = dto.SubdivisionId;
-        entity.PeriodStart = dto.PeriodStart;
-        entity.PeriodEnd = dto.PeriodEnd;
+        entity.PeriodStart = DateTime.SpecifyKind(dto.PeriodStart, DateTimeKind.Utc);
+        entity.PeriodEnd = DateTime.SpecifyKind(dto.PeriodEnd, DateTimeKind.Utc);
         entity.ReceivedInfoCount = dto.ReceivedInfoCount;
         entity.VerifiedInfoCount = dto.VerifiedInfoCount;
         entity.RealizedInfoCount = dto.RealizedInfoCount;
@@ -167,7 +168,7 @@ public class ActivityResultsController : ControllerBase
 
         // Replace detention results
         _db.DetentionResults.RemoveRange(entity.DetentionResults);
-        entity.DetentionResults = dto.DetentionResults.Select(d => new DetentionResult
+        entity.DetentionResults = (dto.DetentionResults ?? new()).Select(d => new DetentionResult
         {
             ArticleId = d.ArticleId,
             Count = d.Count,

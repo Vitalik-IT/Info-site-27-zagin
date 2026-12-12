@@ -13,6 +13,7 @@ public class ActivityResultListDto
     public int VerifiedInfoCount { get; set; }
     public int RealizedInfoCount { get; set; }
     public int TotalDetentions { get; set; }
+    public string? NonRealizationReasons { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
 

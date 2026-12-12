@@ -27,7 +27,7 @@ export default function SubdivisionCard({ subdivision, onClick }: SubdivisionCar
 
       <div className="space-y-3">
         <div className="flex justify-between text-sm">
-          <span className="text-text-secondary">Особовий склад</span>
+          <span className="text-text-secondary">Група моніторингу обстановки </span>
           <span className="text-text-primary">
             {actualStaff} / {totalStaff}
           </span>
