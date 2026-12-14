@@ -386,7 +386,6 @@ export default function AdminPage() {
         {/* Page header */}
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-text-primary mb-2">
-            <span className="text-6xl font-bold text-text-secondary/10 mr-3">05</span>
             Адмін-панель
           </h2>
           <p className="text-text-secondary">Управління системою</p>

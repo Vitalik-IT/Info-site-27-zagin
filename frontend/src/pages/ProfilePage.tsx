@@ -219,7 +219,6 @@ export default function ProfilePage() {
     <main className="max-w-5xl mx-auto px-4 py-8">
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-text-primary mb-2">
-            <span className="text-6xl font-bold text-text-secondary/10 mr-3">03</span>
             Кабінет користувача
           </h2>
           <p className="text-text-secondary">Ваш профіль та дані</p>

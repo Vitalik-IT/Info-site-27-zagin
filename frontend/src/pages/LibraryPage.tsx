@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Modal from '../components/common/Modal';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import Pagination from '../components/common/Pagination';
@@ -42,6 +42,11 @@ export default function LibraryPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteDoc, setDeleteDoc] = useState<DocumentListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Dropdown for "Накази"
+  const [nakazyOpen, setNakazyOpen] = useState(false);
+  const nakazyRef = useRef<HTMLDivElement>(null);
+  const nakazyIds = [7, 8, 9]; // IDs категорій: АДПСУ, ЗхРУ, 27 ПРИКЗ
 
   // Preview
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -89,6 +94,17 @@ export default function LibraryPage() {
   useEffect(() => {
     fetchDocuments();
   }, [fetchDocuments]);
+
+  // Close nakazy dropdown on outside click
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (nakazyRef.current && !nakazyRef.current.contains(e.target as Node)) {
+        setNakazyOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
 
   const totalDocCount = categories.reduce((sum, c) => sum + c.documentCount, 0);
 
@@ -195,7 +211,6 @@ export default function LibraryPage() {
         {/* Page header */}
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-text-primary mb-2">
-            <span className="text-6xl font-bold text-text-secondary/10 mr-3">04</span>
             Бібліотека
           </h2>
           <p className="text-text-secondary">Керівні документи та нормативна база</p>
@@ -213,19 +228,78 @@ export default function LibraryPage() {
           >
             Всі ({totalDocCount})
           </button>
-          {categories.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => { setActiveCategoryId(cat.id); setCurrentPage(1); }}
-              className={`px-5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                activeCategoryId === cat.id
-                  ? 'bg-accent-green text-bg-primary'
-                  : 'bg-bg-card border border-border-card text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              {cat.name} ({cat.documentCount})
-            </button>
-          ))}
+          {/* Dropdown for Накази categories */}
+          {(() => {
+            const nakazyCategories = categories.filter((c) => nakazyIds.includes(c.id));
+            const zakonyCategory = categories.find((c) => c.id === 10);
+            const insheCategory = categories.find((c) => c.id === 6);
+            const nakazyDocCount = nakazyCategories.reduce((sum, c) => sum + c.documentCount, 0);
+            const isNakazyActive = activeCategoryId !== null && nakazyIds.includes(activeCategoryId);
+            const activeNakazyCat = nakazyCategories.find((c) => c.id === activeCategoryId);
+
+            return (
+              <>
+                {zakonyCategory && (
+                  <button
+                    onClick={() => { setActiveCategoryId(zakonyCategory.id); setCurrentPage(1); }}
+                    className={`px-5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                      activeCategoryId === zakonyCategory.id
+                        ? 'bg-accent-green text-bg-primary'
+                        : 'bg-bg-card border border-border-card text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    {zakonyCategory.name} ({zakonyCategory.documentCount})
+                  </button>
+                )}
+                {nakazyCategories.length > 0 && (
+                  <div className="relative" ref={nakazyRef}>
+                    <button
+                      onClick={() => setNakazyOpen(!nakazyOpen)}
+                      className={`px-5 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 ${
+                        isNakazyActive
+                          ? 'bg-accent-green text-bg-primary'
+                          : 'bg-bg-card border border-border-card text-text-secondary hover:text-text-primary'
+                      }`}
+                    >
+                      {activeNakazyCat ? activeNakazyCat.name : 'Накази та розпорядження'} ({nakazyDocCount})
+                      <svg className={`w-4 h-4 transition-transform ${nakazyOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                      </svg>
+                    </button>
+                    {nakazyOpen && (
+                      <div className="absolute top-full left-0 mt-1 w-72 bg-bg-card border border-border-card rounded-lg shadow-xl z-50 overflow-hidden">
+                        {nakazyCategories.map((cat) => (
+                          <button
+                            key={cat.id}
+                            onClick={() => { setActiveCategoryId(cat.id); setCurrentPage(1); setNakazyOpen(false); }}
+                            className={`w-full text-left px-4 py-3 text-sm transition-colors ${
+                              activeCategoryId === cat.id
+                                ? 'bg-accent-green/10 text-accent-green font-medium'
+                                : 'text-text-secondary hover:bg-bg-primary hover:text-text-primary'
+                            }`}
+                          >
+                            {cat.name} ({cat.documentCount})
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {insheCategory && (
+                  <button
+                    onClick={() => { setActiveCategoryId(insheCategory.id); setCurrentPage(1); }}
+                    className={`px-5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                      activeCategoryId === insheCategory.id
+                        ? 'bg-accent-green text-bg-primary'
+                        : 'bg-bg-card border border-border-card text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    {insheCategory.name} ({insheCategory.documentCount})
+                  </button>
+                )}
+              </>
+            );
+          })()}
 
           {canEdit && (
             <button

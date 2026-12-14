@@ -140,7 +140,6 @@ export default function ReportsPage() {
         {/* Page header */}
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-text-primary mb-2">
-            <span className="text-6xl font-bold text-text-secondary/10 mr-3">02</span>
             Звіти
           </h2>
           <p className="text-text-secondary">Аналітика та звітність за підрозділами</p>

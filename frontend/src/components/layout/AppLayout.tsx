@@ -111,10 +111,10 @@ export default function AppLayout() {
   };
 
   const navItems = [
-    { number: '02', label: 'Звіти', path: '/reports', roles: ['Admin', 'Chief'] },
-    { number: '03', label: 'Персональний кабінет', path: '/personal', roles: ['Admin', 'Chief', 'Inspector'] },
-    { number: '04', label: 'Бібліотека', path: '/library', roles: ['Admin', 'Chief', 'Inspector'] },
-    { number: '05', label: 'Адмін-панель', path: '/admin', roles: ['Admin'] },
+    { label: 'Звіти', path: '/reports', roles: ['Admin', 'Chief'] },
+    { label: 'Персональний кабінет', path: '/personal', roles: ['Admin', 'Chief', 'Inspector'] },
+    { label: 'Бібліотека', path: '/library', roles: ['Admin', 'Chief', 'Inspector'] },
+    { label: 'Адмін-панель', path: '/admin', roles: ['Admin'] },
   ].filter((item) => user && item.roles.includes(user.role));
 
   const handleNavClick = (path: string) => {
@@ -203,7 +203,6 @@ export default function AppLayout() {
                   : 'text-text-secondary hover:bg-bg-primary hover:text-text-primary'
               }`}
             >
-              <span className={`text-lg font-bold ${isOnSubdivisions ? 'text-accent-green/40' : 'text-text-secondary/20'}`}>01</span>
               <span className="text-sm font-medium flex-1 text-left">Підрозділи</span>
               <svg
                 className={`w-4 h-4 transition-transform duration-200 ${subdivisionsExpanded ? 'rotate-180' : ''}`}
@@ -290,9 +289,6 @@ export default function AppLayout() {
                       : 'text-text-secondary hover:bg-bg-primary hover:text-text-primary'
                   }`}
                 >
-                  <span className={`text-lg font-bold ${active ? 'text-accent-green/40' : 'text-text-secondary/20'}`}>
-                    {item.number}
-                  </span>
                   <span className="text-sm font-medium">{item.label}</span>
                 </button>
               );

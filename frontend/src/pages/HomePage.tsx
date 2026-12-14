@@ -103,7 +103,6 @@ export default function HomePage() {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h2 className="text-3xl font-bold text-text-primary mb-2">
-              <span className="text-6xl font-bold text-text-secondary/10 mr-3">01</span>
               Підрозділи
             </h2>
             <p className="text-text-secondary">Відділи прикордонної служби 27 прикордонного загону імені Карпатської січі</p>
