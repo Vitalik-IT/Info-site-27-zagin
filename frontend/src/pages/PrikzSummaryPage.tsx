@@ -41,8 +41,7 @@ interface PrikzSummaryRow {
   staffAuthorized: number;
   staffActual: number;
   staffPercentage: number;
-  driverLicenseA: number;
-  driverLicenseBC: number;
+  driverLicenseCategories: string;
   vehicleInfo: string;
   receivedInfoCount: number;
   verifiedInfoCount: number;
@@ -215,36 +214,34 @@ export default function PrikzSummaryPage() {
             </div>
           ) : (
             <div className="overflow-auto max-h-[70vh]">
-              <table className="w-full text-sm whitespace-nowrap">
+              <table className="w-full text-sm table-fixed">
                 <thead className="sticky top-0 z-10 bg-bg-card">
                   <tr className="border-b border-border-card text-text-secondary">
-                    <th className="text-left px-4 py-3 font-medium">Підрозділ</th>
-                    <th className="text-right px-4 py-3 font-medium">О/с штат</th>
-                    <th className="text-right px-4 py-3 font-medium">О/с список</th>
-                    <th className="text-right px-4 py-3 font-medium">Укомпл. %</th>
-                    <th className="text-right px-4 py-3 font-medium">Кат. А</th>
-                    <th className="text-right px-4 py-3 font-medium">Кат. В,С</th>
-                    <th className="text-center px-4 py-3 font-medium">Авто. техніка</th>
-                    <th className="text-right px-4 py-3 font-medium">Отримано інф.</th>
-                    <th className="text-right px-4 py-3 font-medium">Перевірено</th>
-                    <th className="text-right px-4 py-3 font-medium">Реалізовано</th>
-                    <th className="text-right px-4 py-3 font-medium">Затримання</th>
+                    <th className="text-left px-3 py-3 font-medium w-[14%]">Підрозділ</th>
+                    <th className="text-right px-2 py-3 font-medium w-[6%] whitespace-nowrap">О/с штат</th>
+                    <th className="text-right px-2 py-3 font-medium w-[7%] whitespace-nowrap">О/с список</th>
+                    <th className="text-right px-2 py-3 font-medium w-[7%] whitespace-nowrap">Укомпл. %</th>
+                    <th className="text-left px-3 py-3 font-medium w-[26%]">Категорія</th>
+                    <th className="text-center px-2 py-3 font-medium w-[7%] whitespace-nowrap">Авто.</th>
+                    <th className="text-right px-2 py-3 font-medium w-[8%] whitespace-nowrap">Отрим.</th>
+                    <th className="text-right px-2 py-3 font-medium w-[8%] whitespace-nowrap">Перев.</th>
+                    <th className="text-right px-2 py-3 font-medium w-[8%] whitespace-nowrap">Реаліз.</th>
+                    <th className="text-right px-2 py-3 font-medium w-[8%] whitespace-nowrap">Затрим.</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.map((row) => (
                     <tr key={row.subdivisionId} className="border-b border-border-card last:border-0 hover:bg-bg-primary/50">
-                      <td className="px-4 py-3 text-text-primary font-medium">{row.subdivisionName}</td>
-                      <td className="px-4 py-3 text-text-primary text-right">{row.staffAuthorized}</td>
-                      <td className="px-4 py-3 text-text-primary text-right">{row.staffActual}</td>
-                      <td className="px-4 py-3 text-text-primary text-right">{row.staffPercentage.toFixed(1)}%</td>
-                      <td className="px-4 py-3 text-text-primary text-right">{row.driverLicenseA}</td>
-                      <td className="px-4 py-3 text-text-primary text-right">{row.driverLicenseBC}</td>
-                      <td className="px-4 py-3 text-text-primary text-center">{row.vehicleInfo}</td>
-                      <td className="px-4 py-3 text-text-primary text-right">{row.receivedInfoCount}</td>
-                      <td className="px-4 py-3 text-text-primary text-right">{row.verifiedInfoCount}</td>
-                      <td className="px-4 py-3 text-text-primary text-right">{row.realizedInfoCount}</td>
-                      <td className="px-4 py-3 text-text-primary text-right">{row.totalDetentions}</td>
+                      <td className="px-3 py-3 text-text-primary font-medium whitespace-nowrap">{row.subdivisionName}</td>
+                      <td className="px-2 py-3 text-text-primary text-right">{row.staffAuthorized}</td>
+                      <td className="px-2 py-3 text-text-primary text-right">{row.staffActual}</td>
+                      <td className="px-2 py-3 text-text-primary text-right">{row.staffPercentage.toFixed(1)}%</td>
+                      <td className="px-3 py-3 text-text-primary text-xs break-words">{row.driverLicenseCategories || '—'}</td>
+                      <td className="px-2 py-3 text-text-primary text-center">{row.vehicleInfo}</td>
+                      <td className="px-2 py-3 text-text-primary text-right">{row.receivedInfoCount}</td>
+                      <td className="px-2 py-3 text-text-primary text-right">{row.verifiedInfoCount}</td>
+                      <td className="px-2 py-3 text-text-primary text-right">{row.realizedInfoCount}</td>
+                      <td className="px-2 py-3 text-text-primary text-right">{row.totalDetentions}</td>
                     </tr>
                   ))}
                   {/* Totals row */}
@@ -253,8 +250,7 @@ export default function PrikzSummaryPage() {
                     <td className="px-4 py-3 text-text-primary text-right">{totalAuth}</td>
                     <td className="px-4 py-3 text-text-primary text-right">{totalActual}</td>
                     <td className="px-4 py-3 text-text-primary text-right">{totalPct.toFixed(1)}%</td>
-                    <td className="px-4 py-3 text-text-primary text-right">{data.reduce((s, r) => s + r.driverLicenseA, 0)}</td>
-                    <td className="px-4 py-3 text-text-primary text-right">{data.reduce((s, r) => s + r.driverLicenseBC, 0)}</td>
+                    <td className="px-4 py-3 text-text-primary"></td>
                     <td className="px-4 py-3 text-text-primary text-center"></td>
                     <td className="px-4 py-3 text-text-primary text-right">{data.reduce((s, r) => s + r.receivedInfoCount, 0)}</td>
                     <td className="px-4 py-3 text-text-primary text-right">{data.reduce((s, r) => s + r.verifiedInfoCount, 0)}</td>

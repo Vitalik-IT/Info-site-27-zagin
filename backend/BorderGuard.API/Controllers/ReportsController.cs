@@ -316,7 +316,7 @@ public class ReportsController : ControllerBase
         ws.Range(1, 1, 1, 11).Merge().Style.Font.Bold = true;
         ws.Range(1, 1, 1, 11).Style.Font.FontSize = 14;
 
-        string[] headers = ["Підрозділ", "О/с штат", "О/с список", "Укомпл. %", "Вод. посв. кат. А", "Вод. посв. кат. В,С", "Авто. техніка (штат/список)", "Отримано інф.", "Перевірено", "Реалізовано", "Затримання"];
+        string[] headers = ["Підрозділ", "О/с штат", "О/с список", "Укомпл. %", "Категорія вод. посв.", "Авто. техніка (штат/список)", "Отримано інф.", "Перевірено", "Реалізовано", "Затримання"];
         for (int i = 0; i < headers.Length; i++)
             ws.Cell(3, i + 1).Value = headers[i];
         StyleHeaderRow(ws, 3, headers.Length);
@@ -329,13 +329,12 @@ public class ReportsController : ControllerBase
             ws.Cell(row, 3).Value = item.StaffActual;
             ws.Cell(row, 4).Value = Math.Round(item.StaffPercentage, 1);
             ws.Cell(row, 4).Style.NumberFormat.Format = "0.0\"%\"";
-            ws.Cell(row, 5).Value = item.DriverLicenseA;
-            ws.Cell(row, 6).Value = item.DriverLicenseBC;
-            ws.Cell(row, 7).Value = item.VehicleInfo;
-            ws.Cell(row, 8).Value = item.ReceivedInfoCount;
-            ws.Cell(row, 9).Value = item.VerifiedInfoCount;
-            ws.Cell(row, 10).Value = item.RealizedInfoCount;
-            ws.Cell(row, 11).Value = item.TotalDetentions;
+            ws.Cell(row, 5).Value = item.DriverLicenseCategories;
+            ws.Cell(row, 6).Value = item.VehicleInfo;
+            ws.Cell(row, 7).Value = item.ReceivedInfoCount;
+            ws.Cell(row, 8).Value = item.VerifiedInfoCount;
+            ws.Cell(row, 9).Value = item.RealizedInfoCount;
+            ws.Cell(row, 10).Value = item.TotalDetentions;
             row++;
         }
 
@@ -345,13 +344,12 @@ public class ReportsController : ControllerBase
         var totalAuth = data.Sum(x => x.StaffAuthorized);
         ws.Cell(row, 4).Value = totalAuth > 0 ? Math.Round((double)data.Sum(x => x.StaffActual) / totalAuth * 100, 1) : 0;
         ws.Cell(row, 4).Style.NumberFormat.Format = "0.0\"%\"";
-        ws.Cell(row, 5).Value = data.Sum(x => x.DriverLicenseA);
-        ws.Cell(row, 6).Value = data.Sum(x => x.DriverLicenseBC);
-        ws.Cell(row, 7).Value = "";
-        ws.Cell(row, 8).Value = data.Sum(x => x.ReceivedInfoCount);
-        ws.Cell(row, 9).Value = data.Sum(x => x.VerifiedInfoCount);
-        ws.Cell(row, 10).Value = data.Sum(x => x.RealizedInfoCount);
-        ws.Cell(row, 11).Value = data.Sum(x => x.TotalDetentions);
+        ws.Cell(row, 5).Value = "";
+        ws.Cell(row, 6).Value = "";
+        ws.Cell(row, 7).Value = data.Sum(x => x.ReceivedInfoCount);
+        ws.Cell(row, 8).Value = data.Sum(x => x.VerifiedInfoCount);
+        ws.Cell(row, 9).Value = data.Sum(x => x.RealizedInfoCount);
+        ws.Cell(row, 10).Value = data.Sum(x => x.TotalDetentions);
         StyleTotalsRow(ws, row, headers.Length);
 
         ws.Columns().AdjustToContents();
@@ -419,17 +417,17 @@ public class ReportsController : ControllerBase
     public async Task<IActionResult> ExportWordPrikzSummary([FromQuery] DateTime from, [FromQuery] DateTime to)
     {
         var data = await Get27PrikzData(from, to);
-        string[] headers = ["Підрозділ", "О/с штат", "О/с список", "Укомпл. %", "Кат. А", "Кат. В,С", "Авто.", "Отримано", "Перевірено", "Реалізовано", "Затримання"];
+        string[] headers = ["Підрозділ", "О/с штат", "О/с список", "Укомпл. %", "Категорія вод. посв.", "Авто.", "Отримано", "Перевірено", "Реалізовано", "Затримання"];
         var rows = data.Select(d => new[] {
             d.SubdivisionName, d.StaffAuthorized.ToString(), d.StaffActual.ToString(),
-            $"{Math.Round(d.StaffPercentage, 1)}%", d.DriverLicenseA.ToString(), d.DriverLicenseBC.ToString(),
+            $"{Math.Round(d.StaffPercentage, 1)}%", d.DriverLicenseCategories,
             d.VehicleInfo, d.ReceivedInfoCount.ToString(), d.VerifiedInfoCount.ToString(),
             d.RealizedInfoCount.ToString(), d.TotalDetentions.ToString()
         }).ToList();
         var totalAuth = data.Sum(x => x.StaffAuthorized);
         var totalPct = totalAuth > 0 ? Math.Round((double)data.Sum(x => x.StaffActual) / totalAuth * 100, 1) : 0;
         rows.Add(["ВСЬОГО", data.Sum(x => x.StaffAuthorized).ToString(), data.Sum(x => x.StaffActual).ToString(),
-            $"{totalPct}%", data.Sum(x => x.DriverLicenseA).ToString(), data.Sum(x => x.DriverLicenseBC).ToString(),
+            $"{totalPct}%", "",
             "", data.Sum(x => x.ReceivedInfoCount).ToString(), data.Sum(x => x.VerifiedInfoCount).ToString(),
             data.Sum(x => x.RealizedInfoCount).ToString(), data.Sum(x => x.TotalDetentions).ToString()]);
 
@@ -528,7 +526,9 @@ public class ReportsController : ControllerBase
 
         var subdivisions = await _db.Subdivisions
             .Where(s => s.IsActive)
-            .OrderBy(s => s.SortOrder)
+            .OrderBy(s => s.ParentId.HasValue ? s.ParentId.Value : s.Id)
+            .ThenBy(s => s.ParentId.HasValue ? 1 : 0)
+            .ThenBy(s => s.SortOrder)
             .Select(s => new
             {
                 s.Id,
@@ -541,12 +541,10 @@ public class ReportsController : ControllerBase
                     .Where(st => st.ResourceType == "о/с")
                     .Select(st => st.Actual)
                     .FirstOrDefault(),
-                DriverLicenseA = s.Inspectors
+                DriverLicenseCategories = s.Inspectors
                     .SelectMany(i => i.DriverLicenses)
-                    .Count(dl => dl.Category == "A"),
-                DriverLicenseBC = s.Inspectors
-                    .SelectMany(i => i.DriverLicenses)
-                    .Count(dl => dl.Category == "B" || dl.Category == "C"),
+                    .Select(dl => dl.Category)
+                    .ToList(),
                 VehicleAuthorized = s.Staffings
                     .Where(st => st.ResourceType == "Автомобільна техніка")
                     .Select(st => st.Authorized)
@@ -580,8 +578,7 @@ public class ReportsController : ControllerBase
                 StaffAuthorized = s.StaffAuthorized,
                 StaffActual = s.StaffActual,
                 StaffPercentage = s.StaffAuthorized > 0 ? (double)s.StaffActual / s.StaffAuthorized * 100 : 0,
-                DriverLicenseA = s.DriverLicenseA,
-                DriverLicenseBC = s.DriverLicenseBC,
+                DriverLicenseCategories = string.Join("; ", s.DriverLicenseCategories.Distinct()),
                 VehicleInfo = $"{s.VehicleAuthorized}/{s.VehicleActual}",
                 ReceivedInfoCount = act?.ReceivedInfoCount ?? 0,
                 VerifiedInfoCount = act?.VerifiedInfoCount ?? 0,
@@ -791,8 +788,7 @@ public class ReportsController : ControllerBase
         public int StaffAuthorized { get; set; }
         public int StaffActual { get; set; }
         public double StaffPercentage { get; set; }
-        public int DriverLicenseA { get; set; }
-        public int DriverLicenseBC { get; set; }
+        public string DriverLicenseCategories { get; set; } = "";
         public string VehicleInfo { get; set; } = "";
         public int ReceivedInfoCount { get; set; }
         public int VerifiedInfoCount { get; set; }
