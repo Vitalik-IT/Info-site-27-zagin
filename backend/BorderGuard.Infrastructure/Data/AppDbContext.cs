@@ -24,6 +24,7 @@ public class AppDbContext : DbContext
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<PageBackground> PageBackgrounds => Set<PageBackground>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<ReportNote> ReportNotes => Set<ReportNote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -186,6 +187,16 @@ public class AppDbContext : DbContext
             e.Property(a => a.Action).HasMaxLength(200).IsRequired();
             e.Property(a => a.EntityType).HasMaxLength(100);
             e.HasOne(a => a.User).WithMany(u => u.AuditLogs).HasForeignKey(a => a.UserId);
+        });
+
+        // ReportNote
+        modelBuilder.Entity<ReportNote>(e =>
+        {
+            e.HasKey(r => r.Id);
+            e.Property(r => r.Content).IsRequired();
+            e.HasOne(r => r.Subdivision).WithMany().HasForeignKey(r => r.SubdivisionId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(r => new { r.SubdivisionId, r.PeriodStart, r.PeriodEnd }).IsUnique();
         });
     }
 }

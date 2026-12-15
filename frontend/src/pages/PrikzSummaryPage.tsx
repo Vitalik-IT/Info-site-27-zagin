@@ -3,6 +3,38 @@ import LoadingSpinner from '../components/common/LoadingSpinner';
 import { useToastStore } from '../store/toastStore';
 import { reportsApi } from '../api/activityResults';
 
+type PeriodType = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+
+function getLastFriday(ref: Date): Date {
+  const d = new Date(ref);
+  const day = d.getDay();
+  const diff = (day + 2) % 7;
+  d.setDate(d.getDate() - diff);
+  return d;
+}
+
+function computePeriod(type: PeriodType): { from: string; to: string } {
+  const now = new Date();
+  if (type === 'weekly') {
+    const friday = getLastFriday(now);
+    const thursday = new Date(friday);
+    thursday.setDate(thursday.getDate() + 6);
+    return { from: formatDate(friday), to: formatDate(thursday) };
+  }
+  if (type === 'monthly') {
+    const from = new Date(now.getFullYear(), now.getMonth(), 1);
+    const to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    return { from: formatDate(from), to: formatDate(to) };
+  }
+  if (type === 'quarterly') {
+    const q = Math.floor(now.getMonth() / 3);
+    const from = new Date(now.getFullYear(), q * 3, 1);
+    const to = new Date(now.getFullYear(), q * 3 + 3, 0);
+    return { from: formatDate(from), to: formatDate(to) };
+  }
+  return { from: formatDate(new Date(now.getFullYear(), 0, 1)), to: formatDate(new Date(now.getFullYear(), 11, 31)) };
+}
+
 interface PrikzSummaryRow {
   subdivisionId: number;
   subdivisionName: string;
@@ -23,13 +55,22 @@ function formatDate(date: Date): string {
 }
 
 export default function PrikzSummaryPage() {
-  const [dateFrom, setDateFrom] = useState(() => formatDate(new Date(new Date().getFullYear(), 0, 1)));
-  const [dateTo, setDateTo] = useState(() => formatDate(new Date()));
+  const [periodType, setPeriodType] = useState<PeriodType>('weekly');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [data, setData] = useState<PrikzSummaryRow[]>([]);
   const addToast = useToastStore((s) => s.addToast);
+
+  useEffect(() => {
+    if (periodType) {
+      const { from, to } = computePeriod(periodType);
+      setDateFrom(from);
+      setDateTo(to);
+    }
+  }, [periodType]);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -92,12 +133,32 @@ export default function PrikzSummaryPage() {
       <div className="bg-bg-card border border-border-card rounded-xl p-5 mb-6">
         <div className="flex flex-wrap items-center gap-4">
           <span className="text-sm text-text-secondary font-medium">Період:</span>
+          <div className="flex gap-1">
+            {([
+              { key: 'weekly', label: 'Тижневий' },
+              { key: 'monthly', label: 'Місячний' },
+              { key: 'quarterly', label: 'Квартальний' },
+              { key: 'yearly', label: 'Річний' },
+            ] as const).map((p) => (
+              <button
+                key={p.key}
+                onClick={() => setPeriodType(p.key)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                  periodType === p.key
+                    ? 'bg-accent-green text-bg-primary'
+                    : 'bg-bg-primary text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-2">
             <label className="text-sm text-text-secondary">з</label>
             <input
               type="date"
               value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
+              onChange={(e) => { setDateFrom(e.target.value); setPeriodType('yearly'); }}
               className="px-3 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary text-sm focus:border-accent-green focus:outline-none"
             />
           </div>
@@ -106,7 +167,7 @@ export default function PrikzSummaryPage() {
             <input
               type="date"
               value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
+              onChange={(e) => { setDateTo(e.target.value); setPeriodType('yearly'); }}
               className="px-3 py-2 bg-bg-primary border border-border-card rounded-lg text-text-primary text-sm focus:border-accent-green focus:outline-none"
             />
           </div>
@@ -153,9 +214,9 @@ export default function PrikzSummaryPage() {
               Немає даних за обраний період
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-auto max-h-[70vh]">
               <table className="w-full text-sm whitespace-nowrap">
-                <thead>
+                <thead className="sticky top-0 z-10 bg-bg-card">
                   <tr className="border-b border-border-card text-text-secondary">
                     <th className="text-left px-4 py-3 font-medium">Підрозділ</th>
                     <th className="text-right px-4 py-3 font-medium">О/с штат</th>

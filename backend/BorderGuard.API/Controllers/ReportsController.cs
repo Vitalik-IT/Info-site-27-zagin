@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using BorderGuard.Infrastructure.Data;
 using ClosedXML.Excel;
 using DocumentFormat.OpenXml;
@@ -55,6 +56,82 @@ public class ReportsController : ControllerBase
     {
         var data = await Get27PrikzData(from, to);
         return Ok(data);
+    }
+
+    [HttpGet("inspector-results")]
+    public async Task<IActionResult> InspectorResults(
+        [FromQuery] int? subdivisionId,
+        [FromQuery] DateTime from,
+        [FromQuery] DateTime to)
+    {
+        var data = await GetInspectorResultsData(subdivisionId, from, to);
+        return Ok(data);
+    }
+
+    [HttpGet("comparative")]
+    public async Task<IActionResult> Comparative(
+        [FromQuery] int? subdivisionId,
+        [FromQuery] DateTime from,
+        [FromQuery] DateTime to)
+    {
+        var duration = to - from;
+        var prevTo = from.AddDays(-1);
+        var prevFrom = prevTo - duration;
+
+        var current = await GetSubdivisionData(from, to);
+        var previous = await GetSubdivisionData(prevFrom, prevTo);
+
+        return Ok(new { current, previous });
+    }
+
+    [HttpGet("report-notes")]
+    public async Task<IActionResult> GetReportNote(
+        [FromQuery] int? subdivisionId,
+        [FromQuery] DateTime from,
+        [FromQuery] DateTime to)
+    {
+        from = ToUtc(from); to = ToUtc(to);
+        var note = await _db.ReportNotes
+            .Where(n => n.SubdivisionId == subdivisionId && n.PeriodStart == from && n.PeriodEnd == to)
+            .Select(n => new { n.Id, n.Content, n.UpdatedAt })
+            .FirstOrDefaultAsync();
+
+        return Ok(note ?? new { Id = 0, Content = "", UpdatedAt = DateTime.UtcNow });
+    }
+
+    [HttpPut("report-notes")]
+    public async Task<IActionResult> SaveReportNote([FromBody] SaveReportNoteRequest request)
+    {
+        var from = ToUtc(request.PeriodStart);
+        var to = ToUtc(request.PeriodEnd);
+
+        var note = await _db.ReportNotes
+            .FirstOrDefaultAsync(n => n.SubdivisionId == request.SubdivisionId && n.PeriodStart == from && n.PeriodEnd == to);
+
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        int? userId = userIdClaim != null ? int.Parse(userIdClaim) : null;
+
+        if (note == null)
+        {
+            note = new BorderGuard.Core.Entities.ReportNote
+            {
+                SubdivisionId = request.SubdivisionId,
+                PeriodStart = from,
+                PeriodEnd = to,
+                Content = request.Content,
+                UserId = userId,
+            };
+            _db.ReportNotes.Add(note);
+        }
+        else
+        {
+            note.Content = request.Content;
+            note.UpdatedAt = DateTime.UtcNow;
+            note.UserId = userId;
+        }
+
+        await _db.SaveChangesAsync();
+        return Ok(new { note.Id });
     }
 
     // ─── Excel export endpoints ───
@@ -369,7 +446,7 @@ public class ReportsController : ControllerBase
     {
         from = ToUtc(from); to = ToUtc(to);
         return await _db.ActivityResults
-            .Where(a => a.PeriodStart >= from && a.PeriodEnd <= to)
+            .Where(a => a.PeriodStart <= to && a.PeriodEnd >= from)
             .GroupBy(a => new { a.SubdivisionId, a.Subdivision.Name })
             .Select(g => new SubdivisionReportRow
             {
@@ -389,7 +466,7 @@ public class ReportsController : ControllerBase
     {
         from = ToUtc(from); to = ToUtc(to);
         return await _db.ActivityResults
-            .Where(a => a.SubdivisionId == subdivisionId && a.PeriodStart >= from && a.PeriodEnd <= to)
+            .Where(a => a.SubdivisionId == subdivisionId && a.PeriodStart <= to && a.PeriodEnd >= from)
             .GroupBy(a => new { a.InspectorId, a.Inspector.LastName, a.Inspector.FirstName, a.Inspector.Patronymic })
             .Select(g => new InspectorReportRow
             {
@@ -409,7 +486,7 @@ public class ReportsController : ControllerBase
     {
         from = ToUtc(from); to = ToUtc(to);
         return await _db.DetentionResults
-            .Where(d => d.ActivityResult.PeriodStart >= from && d.ActivityResult.PeriodEnd <= to)
+            .Where(d => d.ActivityResult.PeriodStart <= to && d.ActivityResult.PeriodEnd >= from)
             .GroupBy(d => new { d.ArticleId, d.Article.Code, d.Article.Description })
             .Select(g => new ArticleReportRow
             {
@@ -457,11 +534,11 @@ public class ReportsController : ControllerBase
                 s.Id,
                 s.Name,
                 StaffAuthorized = s.Staffings
-                    .Where(st => st.ResourceType == "Особовий склад")
+                    .Where(st => st.ResourceType == "о/с")
                     .Select(st => st.Authorized)
                     .FirstOrDefault(),
                 StaffActual = s.Staffings
-                    .Where(st => st.ResourceType == "Особовий склад")
+                    .Where(st => st.ResourceType == "о/с")
                     .Select(st => st.Actual)
                     .FirstOrDefault(),
                 DriverLicenseA = s.Inspectors
@@ -479,7 +556,7 @@ public class ReportsController : ControllerBase
             .ToListAsync();
 
         var activityData = await _db.ActivityResults
-            .Where(a => a.PeriodStart >= from && a.PeriodEnd <= to)
+            .Where(a => a.PeriodStart <= to && a.PeriodEnd >= from)
             .GroupBy(a => a.SubdivisionId)
             .Select(g => new
             {
@@ -512,6 +589,48 @@ public class ReportsController : ControllerBase
                 TotalDetentions = act?.TotalDetentions ?? 0,
             };
         }).ToList();
+    }
+
+    private async Task<List<InspectorResultRow>> GetInspectorResultsData(int? subdivisionId, DateTime from, DateTime to)
+    {
+        from = ToUtc(from); to = ToUtc(to);
+
+        var query = _db.Inspectors
+            .Where(i => !i.IsVacant);
+
+        if (subdivisionId.HasValue)
+            query = query.Where(i => i.SubdivisionId == subdivisionId.Value);
+
+        return await query
+            .OrderBy(i => i.Subdivision.SortOrder)
+            .ThenBy(i => i.LastName)
+            .Select(i => new InspectorResultRow
+            {
+                InspectorId = i.Id,
+                SubdivisionId = i.SubdivisionId,
+                SubdivisionName = i.Subdivision.Name,
+                FullName = i.LastName + " " + i.FirstName + " " + i.Patronymic,
+                Position = i.Position.Title,
+                Rank = i.MilitaryRank,
+                AppointmentDate = i.AppointmentDate,
+                DriverLicenses = string.Join(", ", i.DriverLicenses.Select(d => d.Category)),
+                Vehicles = string.Join(", ", i.InspectorVehicles.Select(iv =>
+                    iv.Vehicle.Brand + " " + iv.Vehicle.Model + " (" + iv.Vehicle.RegistrationNumber + ")")),
+                ReceivedInfoCount = i.ActivityResults
+                    .Where(a => a.PeriodStart <= to && a.PeriodEnd >= from)
+                    .Sum(a => a.ReceivedInfoCount),
+                VerifiedInfoCount = i.ActivityResults
+                    .Where(a => a.PeriodStart <= to && a.PeriodEnd >= from)
+                    .Sum(a => a.VerifiedInfoCount),
+                RealizedInfoCount = i.ActivityResults
+                    .Where(a => a.PeriodStart <= to && a.PeriodEnd >= from)
+                    .Sum(a => a.RealizedInfoCount),
+                TotalDetentions = i.ActivityResults
+                    .Where(a => a.PeriodStart <= to && a.PeriodEnd >= from)
+                    .SelectMany(a => a.DetentionResults)
+                    .Sum(d => d.Count),
+            })
+            .ToListAsync();
     }
 
     // ─── Helpers ───
@@ -679,5 +798,30 @@ public class ReportsController : ControllerBase
         public int VerifiedInfoCount { get; set; }
         public int RealizedInfoCount { get; set; }
         public int TotalDetentions { get; set; }
+    }
+
+    private class InspectorResultRow
+    {
+        public int InspectorId { get; set; }
+        public int SubdivisionId { get; set; }
+        public string SubdivisionName { get; set; } = "";
+        public string FullName { get; set; } = "";
+        public string Position { get; set; } = "";
+        public string Rank { get; set; } = "";
+        public DateTime? AppointmentDate { get; set; }
+        public string DriverLicenses { get; set; } = "";
+        public string Vehicles { get; set; } = "";
+        public int ReceivedInfoCount { get; set; }
+        public int VerifiedInfoCount { get; set; }
+        public int RealizedInfoCount { get; set; }
+        public int TotalDetentions { get; set; }
+    }
+
+    public class SaveReportNoteRequest
+    {
+        public int? SubdivisionId { get; set; }
+        public DateTime PeriodStart { get; set; }
+        public DateTime PeriodEnd { get; set; }
+        public string Content { get; set; } = "";
     }
 }

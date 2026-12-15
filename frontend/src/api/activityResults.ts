@@ -182,6 +182,35 @@ export const reportsApi = {
 
   exportWordPrikzSummary: (from: string, to: string) =>
     downloadFile(`/reports/export-word/27prikz-summary?from=${from}&to=${to}`),
+
+  // Inspector results (Section 2)
+  inspectorResults: async (subdivisionId: number | null, from: string, to: string) => {
+    const params: Record<string, string | number> = { from, to };
+    if (subdivisionId) params.subdivisionId = subdivisionId;
+    const response = await apiClient.get('/reports/inspector-results', { params });
+    return response.data;
+  },
+
+  // Comparative dynamics (Section 4)
+  comparative: async (subdivisionId: number | null, from: string, to: string) => {
+    const params: Record<string, string | number> = { from, to };
+    if (subdivisionId) params.subdivisionId = subdivisionId;
+    const response = await apiClient.get('/reports/comparative', { params });
+    return response.data;
+  },
+
+  // Report notes (Section 5)
+  getReportNote: async (subdivisionId: number | null, from: string, to: string) => {
+    const params: Record<string, string | number> = { from, to };
+    if (subdivisionId) params.subdivisionId = subdivisionId;
+    const response = await apiClient.get('/reports/report-notes', { params });
+    return response.data;
+  },
+
+  saveReportNote: async (data: { subdivisionId: number | null; periodStart: string; periodEnd: string; content: string }) => {
+    const response = await apiClient.put('/reports/report-notes', data);
+    return response.data;
+  },
 };
 
 async function downloadFile(url: string, fallbackName = 'report') {

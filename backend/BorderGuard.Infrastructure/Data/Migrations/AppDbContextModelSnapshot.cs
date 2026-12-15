@@ -385,6 +385,46 @@ namespace BorderGuard.Infrastructure.Data.Migrations
                     b.ToTable("Positions");
                 });
 
+            modelBuilder.Entity("BorderGuard.Core.Entities.ReportNote", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PeriodStart")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("SubdivisionId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("SubdivisionId", "PeriodStart", "PeriodEnd")
+                        .IsUnique();
+
+                    b.ToTable("ReportNotes");
+                });
+
             modelBuilder.Entity("BorderGuard.Core.Entities.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -706,6 +746,23 @@ namespace BorderGuard.Infrastructure.Data.Migrations
                     b.Navigation("Inspector");
 
                     b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("BorderGuard.Core.Entities.ReportNote", b =>
+                {
+                    b.HasOne("BorderGuard.Core.Entities.Subdivision", "Subdivision")
+                        .WithMany()
+                        .HasForeignKey("SubdivisionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BorderGuard.Core.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Subdivision");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("BorderGuard.Core.Entities.Staffing", b =>
