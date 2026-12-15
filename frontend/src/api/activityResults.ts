@@ -170,6 +170,18 @@ export const reportsApi = {
 
   exportWordStaffingSummary: () =>
     downloadFile('/reports/export-word/staffing-summary'),
+
+  // 27 PRIKZ summary
+  prikzSummary: async (from: string, to: string) => {
+    const response = await apiClient.get('/reports/27prikz-summary', { params: { from, to } });
+    return response.data;
+  },
+
+  exportPrikzSummary: (from: string, to: string) =>
+    downloadExcel(`/reports/export/27prikz-summary?from=${from}&to=${to}`),
+
+  exportWordPrikzSummary: (from: string, to: string) =>
+    downloadFile(`/reports/export-word/27prikz-summary?from=${from}&to=${to}`),
 };
 
 async function downloadFile(url: string, fallbackName = 'report') {

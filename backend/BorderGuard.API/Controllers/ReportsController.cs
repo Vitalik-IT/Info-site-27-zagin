@@ -50,6 +50,13 @@ public class ReportsController : ControllerBase
         return Ok(data);
     }
 
+    [HttpGet("27prikz-summary")]
+    public async Task<IActionResult> PrikzSummary([FromQuery] DateTime from, [FromQuery] DateTime to)
+    {
+        var data = await Get27PrikzData(from, to);
+        return Ok(data);
+    }
+
     // ─── Excel export endpoints ───
 
     [HttpGet("export/by-subdivision")]
@@ -220,6 +227,61 @@ public class ReportsController : ControllerBase
         return ExcelFile(wb, "Укомплектованість_зведення.xlsx");
     }
 
+    [HttpGet("export/27prikz-summary")]
+    public async Task<IActionResult> ExportPrikzSummary([FromQuery] DateTime from, [FromQuery] DateTime to)
+    {
+        var data = await Get27PrikzData(from, to);
+
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("27 ПРИКЗ");
+
+        ws.Cell(1, 1).Value = $"Звіт ПМО 27 ПРИКЗ ({from:dd.MM.yyyy} — {to:dd.MM.yyyy})";
+        ws.Range(1, 1, 1, 11).Merge().Style.Font.Bold = true;
+        ws.Range(1, 1, 1, 11).Style.Font.FontSize = 14;
+
+        string[] headers = ["Підрозділ", "О/с штат", "О/с список", "Укомпл. %", "Вод. посв. кат. А", "Вод. посв. кат. В,С", "Авто. техніка (штат/список)", "Отримано інф.", "Перевірено", "Реалізовано", "Затримання"];
+        for (int i = 0; i < headers.Length; i++)
+            ws.Cell(3, i + 1).Value = headers[i];
+        StyleHeaderRow(ws, 3, headers.Length);
+
+        int row = 4;
+        foreach (var item in data)
+        {
+            ws.Cell(row, 1).Value = item.SubdivisionName;
+            ws.Cell(row, 2).Value = item.StaffAuthorized;
+            ws.Cell(row, 3).Value = item.StaffActual;
+            ws.Cell(row, 4).Value = Math.Round(item.StaffPercentage, 1);
+            ws.Cell(row, 4).Style.NumberFormat.Format = "0.0\"%\"";
+            ws.Cell(row, 5).Value = item.DriverLicenseA;
+            ws.Cell(row, 6).Value = item.DriverLicenseBC;
+            ws.Cell(row, 7).Value = item.VehicleInfo;
+            ws.Cell(row, 8).Value = item.ReceivedInfoCount;
+            ws.Cell(row, 9).Value = item.VerifiedInfoCount;
+            ws.Cell(row, 10).Value = item.RealizedInfoCount;
+            ws.Cell(row, 11).Value = item.TotalDetentions;
+            row++;
+        }
+
+        ws.Cell(row, 1).Value = "ВСЬОГО";
+        ws.Cell(row, 2).Value = data.Sum(x => x.StaffAuthorized);
+        ws.Cell(row, 3).Value = data.Sum(x => x.StaffActual);
+        var totalAuth = data.Sum(x => x.StaffAuthorized);
+        ws.Cell(row, 4).Value = totalAuth > 0 ? Math.Round((double)data.Sum(x => x.StaffActual) / totalAuth * 100, 1) : 0;
+        ws.Cell(row, 4).Style.NumberFormat.Format = "0.0\"%\"";
+        ws.Cell(row, 5).Value = data.Sum(x => x.DriverLicenseA);
+        ws.Cell(row, 6).Value = data.Sum(x => x.DriverLicenseBC);
+        ws.Cell(row, 7).Value = "";
+        ws.Cell(row, 8).Value = data.Sum(x => x.ReceivedInfoCount);
+        ws.Cell(row, 9).Value = data.Sum(x => x.VerifiedInfoCount);
+        ws.Cell(row, 10).Value = data.Sum(x => x.RealizedInfoCount);
+        ws.Cell(row, 11).Value = data.Sum(x => x.TotalDetentions);
+        StyleTotalsRow(ws, row, headers.Length);
+
+        ws.Columns().AdjustToContents();
+
+        return ExcelFile(wb, $"27ПРИКЗ_звіт_{from:yyyyMMdd}_{to:yyyyMMdd}.xlsx");
+    }
+
     // ─── Word export endpoints ───
 
     [HttpGet("export-word/by-subdivision")]
@@ -274,6 +336,28 @@ public class ReportsController : ControllerBase
 
         var ms = BuildWordTable("Зведення укомплектованості підрозділів", headers, rows);
         return WordFile(ms, "Укомплектованість_зведення.docx");
+    }
+
+    [HttpGet("export-word/27prikz-summary")]
+    public async Task<IActionResult> ExportWordPrikzSummary([FromQuery] DateTime from, [FromQuery] DateTime to)
+    {
+        var data = await Get27PrikzData(from, to);
+        string[] headers = ["Підрозділ", "О/с штат", "О/с список", "Укомпл. %", "Кат. А", "Кат. В,С", "Авто.", "Отримано", "Перевірено", "Реалізовано", "Затримання"];
+        var rows = data.Select(d => new[] {
+            d.SubdivisionName, d.StaffAuthorized.ToString(), d.StaffActual.ToString(),
+            $"{Math.Round(d.StaffPercentage, 1)}%", d.DriverLicenseA.ToString(), d.DriverLicenseBC.ToString(),
+            d.VehicleInfo, d.ReceivedInfoCount.ToString(), d.VerifiedInfoCount.ToString(),
+            d.RealizedInfoCount.ToString(), d.TotalDetentions.ToString()
+        }).ToList();
+        var totalAuth = data.Sum(x => x.StaffAuthorized);
+        var totalPct = totalAuth > 0 ? Math.Round((double)data.Sum(x => x.StaffActual) / totalAuth * 100, 1) : 0;
+        rows.Add(["ВСЬОГО", data.Sum(x => x.StaffAuthorized).ToString(), data.Sum(x => x.StaffActual).ToString(),
+            $"{totalPct}%", data.Sum(x => x.DriverLicenseA).ToString(), data.Sum(x => x.DriverLicenseBC).ToString(),
+            "", data.Sum(x => x.ReceivedInfoCount).ToString(), data.Sum(x => x.VerifiedInfoCount).ToString(),
+            data.Sum(x => x.RealizedInfoCount).ToString(), data.Sum(x => x.TotalDetentions).ToString()]);
+
+        var ms = BuildWordTable($"Звіт ПМО 27 ПРИКЗ ({from:dd.MM.yyyy} — {to:dd.MM.yyyy})", headers, rows);
+        return WordFile(ms, $"27ПРИКЗ_звіт_{from:yyyyMMdd}_{to:yyyyMMdd}.docx");
     }
 
     // ─── Private data methods ───
@@ -359,6 +443,75 @@ public class ReportsController : ControllerBase
                 }).ToList(),
             })
             .ToListAsync();
+    }
+
+    private async Task<List<PrikzSummaryRow>> Get27PrikzData(DateTime from, DateTime to)
+    {
+        from = ToUtc(from); to = ToUtc(to);
+
+        var subdivisions = await _db.Subdivisions
+            .Where(s => s.IsActive)
+            .OrderBy(s => s.SortOrder)
+            .Select(s => new
+            {
+                s.Id,
+                s.Name,
+                StaffAuthorized = s.Staffings
+                    .Where(st => st.ResourceType == "Особовий склад")
+                    .Select(st => st.Authorized)
+                    .FirstOrDefault(),
+                StaffActual = s.Staffings
+                    .Where(st => st.ResourceType == "Особовий склад")
+                    .Select(st => st.Actual)
+                    .FirstOrDefault(),
+                DriverLicenseA = s.Inspectors
+                    .SelectMany(i => i.DriverLicenses)
+                    .Count(dl => dl.Category == "A"),
+                DriverLicenseBC = s.Inspectors
+                    .SelectMany(i => i.DriverLicenses)
+                    .Count(dl => dl.Category == "B" || dl.Category == "C"),
+                VehicleAuthorized = s.Staffings
+                    .Where(st => st.ResourceType == "Автомобільна техніка")
+                    .Select(st => st.Authorized)
+                    .FirstOrDefault(),
+                VehicleActual = s.Vehicles.Count(),
+            })
+            .ToListAsync();
+
+        var activityData = await _db.ActivityResults
+            .Where(a => a.PeriodStart >= from && a.PeriodEnd <= to)
+            .GroupBy(a => a.SubdivisionId)
+            .Select(g => new
+            {
+                SubdivisionId = g.Key,
+                ReceivedInfoCount = g.Sum(x => x.ReceivedInfoCount),
+                VerifiedInfoCount = g.Sum(x => x.VerifiedInfoCount),
+                RealizedInfoCount = g.Sum(x => x.RealizedInfoCount),
+                TotalDetentions = g.SelectMany(x => x.DetentionResults).Sum(d => d.Count),
+            })
+            .ToListAsync();
+
+        var activityMap = activityData.ToDictionary(a => a.SubdivisionId);
+
+        return subdivisions.Select(s =>
+        {
+            activityMap.TryGetValue(s.Id, out var act);
+            return new PrikzSummaryRow
+            {
+                SubdivisionId = s.Id,
+                SubdivisionName = s.Name,
+                StaffAuthorized = s.StaffAuthorized,
+                StaffActual = s.StaffActual,
+                StaffPercentage = s.StaffAuthorized > 0 ? (double)s.StaffActual / s.StaffAuthorized * 100 : 0,
+                DriverLicenseA = s.DriverLicenseA,
+                DriverLicenseBC = s.DriverLicenseBC,
+                VehicleInfo = $"{s.VehicleAuthorized}/{s.VehicleActual}",
+                ReceivedInfoCount = act?.ReceivedInfoCount ?? 0,
+                VerifiedInfoCount = act?.VerifiedInfoCount ?? 0,
+                RealizedInfoCount = act?.RealizedInfoCount ?? 0,
+                TotalDetentions = act?.TotalDetentions ?? 0,
+            };
+        }).ToList();
     }
 
     // ─── Helpers ───
@@ -510,5 +663,21 @@ public class ReportsController : ControllerBase
         public int Authorized { get; set; }
         public int Actual { get; set; }
         public double Percentage { get; set; }
+    }
+
+    private class PrikzSummaryRow
+    {
+        public int SubdivisionId { get; set; }
+        public string SubdivisionName { get; set; } = "";
+        public int StaffAuthorized { get; set; }
+        public int StaffActual { get; set; }
+        public double StaffPercentage { get; set; }
+        public int DriverLicenseA { get; set; }
+        public int DriverLicenseBC { get; set; }
+        public string VehicleInfo { get; set; } = "";
+        public int ReceivedInfoCount { get; set; }
+        public int VerifiedInfoCount { get; set; }
+        public int RealizedInfoCount { get; set; }
+        public int TotalDetentions { get; set; }
     }
 }

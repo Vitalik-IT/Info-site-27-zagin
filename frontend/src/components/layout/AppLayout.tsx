@@ -9,6 +9,7 @@ import { subdivisionsApi } from '../../api/subdivisions';
 import type { SubdivisionListItem } from '../../api/subdivisions';
 
 const pageNameMap: Record<string, string> = {
+  '/27prikz': '27prikz',
   '/reports': 'reports',
   '/personal': 'personal',
   '/library': 'library',
@@ -274,6 +275,20 @@ export default function AppLayout() {
                   </nav>
                 )}
               </div>
+            )}
+
+            {/* 27 ПРИКЗ button — visible for Admin and Chief */}
+            {user && ['Admin', 'Chief'].includes(user.role) && (
+              <button
+                onClick={() => handleNavClick('/27prikz')}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${
+                  location.pathname === '/27prikz'
+                    ? 'bg-accent-green/10 text-text-primary'
+                    : 'text-text-secondary hover:bg-bg-primary hover:text-text-primary'
+                }`}
+              >
+                <span className="text-sm font-medium">27 ПРИКЗ</span>
+              </button>
             )}
 
             {/* Other nav items */}

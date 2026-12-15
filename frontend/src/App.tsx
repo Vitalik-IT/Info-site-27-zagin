@@ -13,6 +13,7 @@ import LibraryPage from './pages/LibraryPage';
 import AdminPage from './pages/AdminPage';
 import SubdivisionDetailPage from './pages/SubdivisionDetailPage';
 import ProfilePage from './pages/ProfilePage';
+import PrikzSummaryPage from './pages/PrikzSummaryPage';
 
 function AuthExpiredHandler() {
   const navigate = useNavigate();
@@ -50,6 +51,14 @@ function App() {
         >
           <Route index element={<SubdivisionsIndexPage />} />
           <Route path="subdivisions/:id" element={<SubdivisionDetailPage />} />
+          <Route
+            path="27prikz"
+            element={
+              <ProtectedRoute requiredRole={['Admin', 'Chief']}>
+                <PrikzSummaryPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="reports"
             element={
