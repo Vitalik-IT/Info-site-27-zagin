@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+
+import { useState, useEffect, useCallback } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Header from './Header';
 import PageWrapper from './PageWrapper';
@@ -22,6 +23,8 @@ function getPageName(pathname: string): string {
   return pageNameMap[pathname] || 'home';
 }
 
+const SIDEBAR_WIDTH = 180; // px
+
 export interface AppLayoutContext {
   subdivisions: SubdivisionListItem[];
   refreshSubdivisions: () => Promise<void>;
@@ -34,17 +37,23 @@ export default function AppLayout() {
   const [error, setError] = useState<string | null>(null);
   const [expandedVps, setExpandedVps] = useState<Set<number>>(new Set());
   const [subdivisionsExpanded, setSubdivisionsExpanded] = useState(true);
-  const [sidebarVisible, setSidebarVisible] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false); // mobile
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sidebarRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLDivElement>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024);
   const addToast = useToastStore((s) => s.addToast);
   const { user } = useAuthStore();
   const location = useLocation();
   const navigate = useNavigate();
 
   const pageName = getPageName(location.pathname);
+
+  // Track desktop/mobile
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const handler = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    mq.addEventListener('change', handler);
+    setIsDesktop(mq.matches);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
 
   const currentSubId = (() => {
     const match = location.pathname.match(/^\/subdivisions\/(\d+)/);
@@ -86,21 +95,8 @@ export default function AppLayout() {
     }
   }, [currentSubId, subdivisions]);
 
-  // Desktop: hover to show, leave to hide with delay
   const showSidebar = () => {
-    if (hideTimerRef.current) { clearTimeout(hideTimerRef.current); hideTimerRef.current = null; }
-    setSidebarVisible(true);
-  };
-
-  const startHideSidebar = () => {
-    hideTimerRef.current = setTimeout(() => {
-      setSidebarVisible(false);
-    }, 300);
-  };
-
-  const hideSidebar = () => {
-    if (hideTimerRef.current) { clearTimeout(hideTimerRef.current); hideTimerRef.current = null; }
-    setSidebarVisible(false);
+    setSidebarOpen(true);
   };
 
   const toggleVps = (vpsId: number) => {
@@ -120,22 +116,19 @@ export default function AppLayout() {
 
   const handleNavClick = (path: string) => {
     navigate(path);
-    hideSidebar();
-    setSidebarOpen(false);
+    if (!isDesktop) setSidebarOpen(false);
   };
 
   const handleSubdivisionClick = (subId: number) => {
     navigate(`/subdivisions/${subId}`);
-    hideSidebar();
-    setSidebarOpen(false);
+    if (!isDesktop) setSidebarOpen(false);
   };
 
   const handleSubdivisionsToggle = () => {
     setSubdivisionsExpanded(prev => !prev);
     if (!isOnSubdivisions && subdivisions.length > 0) {
       navigate(`/subdivisions/${subdivisions[0].id}`);
-      hideSidebar();
-      setSidebarOpen(false);
+      if (!isDesktop) setSidebarOpen(false);
     }
   };
 
@@ -145,57 +138,58 @@ export default function AppLayout() {
     openSidebar: showSidebar,
   };
 
+  // Sidebar visible: always on desktop, by toggle on mobile
+  const sidebarVisible = isDesktop || sidebarOpen;
+
   return (
     <PageWrapper pageName={pageName}>
       <Header />
 
       {/* Mobile sidebar toggle */}
-      <div className="lg:hidden px-4 pt-4">
-        <button
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="flex items-center gap-2 px-3 py-2 bg-bg-card border border-border-card rounded-lg text-sm text-text-primary hover:border-accent-green/50 transition-colors"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-          Меню
-        </button>
-      </div>
+      {!isDesktop && (
+        <div className="px-4 pt-4">
+          <button
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="flex items-center gap-2 px-3 py-2 bg-bg-card border border-border-card rounded-lg text-sm text-text-primary hover:border-accent-green/50 transition-colors"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+            Меню
+          </button>
+        </div>
+      )}
 
-      <div className="relative flex max-w-[1400px] mx-auto" style={{ minHeight: 'calc(100vh - 64px)' }}>
+      <div className="relative flex" style={{ minHeight: 'calc(100vh - 64px)', overflow: 'hidden' }}>
 
-        {/* Desktop: invisible hover trigger zone on the left edge */}
-        <div
-          ref={triggerRef}
-          className="hidden lg:block fixed left-0 top-16 bottom-0 w-3 z-40"
-          onMouseEnter={showSidebar}
-        />
+        {/* Mobile backdrop */}
+        {!isDesktop && sidebarOpen && (
+          <div
+            style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 40 }}
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
 
         {/* Sidebar */}
         <aside
-          ref={sidebarRef}
-          onMouseEnter={showSidebar}
-          onMouseLeave={startHideSidebar}
-          className={`
-            fixed inset-y-0 left-0 z-50
-            w-72 flex-shrink-0
-            bg-bg-card/5 backdrop-blur-none
-            border-r border-border-card/90
-            shadow-2xl
-            overflow-y-auto
-            pt-16
-            transition-transform duration-300 ease-in-out
-            ${sidebarOpen ? 'translate-x-0' : (sidebarVisible ? 'lg:translate-x-0' : '-translate-x-full')}
-          `}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            bottom: 0,
+            width: SIDEBAR_WIDTH,
+            zIndex: 50,
+            paddingTop: 80,
+            overflowY: 'auto',
+            background: 'transparent',
+            borderRight: '1px solid #2A2A2A',
+            transform: sidebarVisible ? 'translateX(0)' : 'translateX(-100%)',
+            transition: 'transform 0.3s ease-in-out',
+          }}
         >
-          {/* Mobile backdrop */}
-          {sidebarOpen && (
-            <div className="fixed inset-0 bg-black/40 lg:hidden -z-10" onClick={() => setSidebarOpen(false)} />
-          )}
-
           <div className="p-4 space-y-0.5">
 
-            {/* 01 Підрозділи */}
+            {/* Підрозділи */}
             <button
               onClick={handleSubdivisionsToggle}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${
@@ -277,7 +271,7 @@ export default function AppLayout() {
               </div>
             )}
 
-            {/* 27 ПРИКЗ button — visible for Admin and Chief */}
+            {/* 27 ПРИКЗ */}
             {user && ['Admin', 'Chief'].includes(user.role) && (
               <button
                 onClick={() => handleNavClick('/27prikz')}
@@ -312,19 +306,14 @@ export default function AppLayout() {
           </div>
         </aside>
 
-        {/* Desktop backdrop when sidebar visible */}
-        {sidebarVisible && (
-          <div
-            className="hidden lg:block fixed inset-0 z-40"
-            onClick={hideSidebar}
-            onMouseEnter={startHideSidebar}
-          />
-        )}
-
         {/* Content */}
         <main
-          className="flex-1 min-w-0 px-4 lg:px-6 py-6 transition-[margin] duration-300 ease-in-out"
-          style={{ marginLeft: sidebarVisible || sidebarOpen ? '18rem' : '0' }}
+          className="min-w-0 px-4 py-6 overflow-x-hidden"
+          style={{
+            marginLeft: isDesktop ? SIDEBAR_WIDTH : 0,
+            width: isDesktop ? `calc(100vw - ${SIDEBAR_WIDTH}px)` : '100vw',
+            maxWidth: '100%',
+          }}
         >
           <Outlet context={outletContext} />
         </main>

@@ -44,6 +44,7 @@ body {
   font-family: 'Inter', 'Roboto', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
 }
 
 * {
@@ -74,3 +75,4 @@ body {
   background: rgba(0, 200, 83, 0.3);
   color: #FFFFFF;
 }
+

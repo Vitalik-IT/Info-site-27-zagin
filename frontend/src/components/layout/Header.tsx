@@ -11,7 +11,7 @@ export default function Header() {
   };
 
   return (
-    <header className="bg-bg-card border-b border-border-card sticky top-0 z-50">
+    <header className="bg-bg-card border-b border-border-card sticky top-0 z-[60]">
       <div className="w-full px-6 py-4 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-3">
           <img src="/images/logo-dpsu.png" alt="Логотип ДПСУ" className="h-10 w-10 flex-shrink-0 object-contain" />

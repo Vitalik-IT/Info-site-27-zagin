@@ -34,15 +34,19 @@ public class ActivityResultsController : ControllerBase
             query = query.Where(a => a.SubdivisionId == subdivisionId.Value);
         if (inspectorId.HasValue)
             query = query.Where(a => a.InspectorId == inspectorId.Value);
-        if (from.HasValue)
+        if (from.HasValue || to.HasValue)
         {
-            var fromUtc = from.Value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(from.Value, DateTimeKind.Utc) : from.Value.ToUniversalTime();
-            query = query.Where(a => a.PeriodStart >= fromUtc);
-        }
-        if (to.HasValue)
-        {
-            var toUtc = to.Value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(to.Value, DateTimeKind.Utc) : to.Value.ToUniversalTime();
-            query = query.Where(a => a.PeriodEnd <= toUtc);
+            // Use range overlap: record overlaps with [from, to] when PeriodStart <= to AND PeriodEnd >= from
+            if (from.HasValue)
+            {
+                var fromUtc = from.Value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(from.Value, DateTimeKind.Utc) : from.Value.ToUniversalTime();
+                query = query.Where(a => a.PeriodEnd >= fromUtc);
+            }
+            if (to.HasValue)
+            {
+                var toUtc = to.Value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(to.Value, DateTimeKind.Utc) : to.Value.ToUniversalTime();
+                query = query.Where(a => a.PeriodStart <= toUtc);
+            }
         }
 
         var ordered = query.OrderByDescending(a => a.PeriodStart);
